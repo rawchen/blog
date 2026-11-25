@@ -30,12 +30,45 @@ import java.util.stream.Collectors;
 public class GlobalExceptionHandler {
 
     /**
+     * 文章不存在异常
+     * <p>
+     * 属于可预期的业务场景（如访问已删除/不可访问的文章），仅 WARN 记录，不打印异常堆栈
+     */
+    @ExceptionHandler(ArticleNotFoundException.class)
+    public R<?> handleArticleNotFoundException(ArticleNotFoundException e) {
+        log.warn("文章不存在: {}", e.getMessage());
+        return R.fail(ResultCode.ARTICLE_NOT_FOUND.getCode(), e.getMessage());
+    }
+
+    /**
      * 业务异常
+     * <p>
+     * 4xx 客户端错误、1xxx 业务错误属于可预期异常，仅 WARN 记录，不打印堆栈；
+     * 5xx 系统错误才使用 ERROR 记录完整堆栈
      */
     @ExceptionHandler(BusinessException.class)
     public R<?> handleBusinessException(BusinessException e) {
-        log.error("业务异常: {}", e.getMessage(), e);
+        if (isExpectedError(e.getCode())) {
+            log.warn("业务异常: {}", e.getMessage());
+        } else {
+            log.error("业务异常: {}", e.getMessage(), e);
+        }
         return R.fail(e.getCode(), e.getMessage());
+    }
+
+    /**
+     * 判断是否为可预期的业务错误（客户端错误 / 业务错误码），此类错误无需打印异常堆栈
+     */
+    private boolean isExpectedError(Integer code) {
+        if (code == null) {
+            return false;
+        }
+        // 4xx 客户端错误
+        if (code >= 400 && code < 500) {
+            return true;
+        }
+        // 1xxx 业务错误（如用户、文章、标签等不存在）
+        return code >= 1000 && code < 2000;
     }
 
     /**

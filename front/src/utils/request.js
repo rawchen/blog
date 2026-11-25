@@ -25,11 +25,27 @@ const handleAuthExpired = () => {
   window.location.href = '/admin/login'
 }
 
+// 静默错误码：资源不存在等可预期场景由页面自行处理，不弹出全局错误提示
+const SILENT_CODES = [1201, 404]
+
+// 请求配置中声明 silent: true 时不弹出全局错误提示；也可用 silentCode 指定按错误码静默
+const isSilent = (config, code) => {
+  if (!config) {
+    return false
+  }
+  if (config.silent === true) {
+    return true
+  }
+  return config.silentCode !== undefined && SILENT_CODES.includes(config.silentCode)
+}
+
 request.interceptors.response.use(
   response => {
     const res = response.data
     if (res.code !== 200) {
-      message.error(res.message || '请求失败')
+      if (!isSilent(response.config, res.code)) {
+        message.error(res.message || '请求失败')
+      }
       if (res.code === 401) {
         handleAuthExpired()
       }

@@ -4,11 +4,11 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.rawchen.blog.common.PageResult;
-import com.rawchen.blog.common.ResultCode;
 import com.rawchen.blog.dto.ArticleDTO;
 import com.rawchen.blog.dto.LatestArticleDTO;
 import com.rawchen.blog.dto.PageDTO;
 import com.rawchen.blog.entity.*;
+import com.rawchen.blog.exception.ArticleNotFoundException;
 import com.rawchen.blog.exception.BusinessException;
 import com.rawchen.blog.mapper.*;
 import com.rawchen.blog.service.ArticleService;
@@ -137,13 +137,13 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     public ArticleDetailVO getArticleDetail(Long id, String password) {
         Article article = articleMapper.selectById(id);
         if (article == null) {
-            throw new BusinessException(ResultCode.ARTICLE_NOT_FOUND);
+            throw new ArticleNotFoundException();
         }
 
         // 状态判断：0-待审、4-私密完全不可访问
         Integer status = article.getStatus();
         if (status == 0 || status == 4) {
-            throw new BusinessException(ResultCode.ARTICLE_NOT_FOUND);
+            throw new ArticleNotFoundException();
         }
 
         ArticleDetailVO detailVO = new ArticleDetailVO();
@@ -254,7 +254,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     public Article getArticleById(Long id) {
         Article article = articleMapper.selectById(id);
         if (article == null) {
-            throw new BusinessException(ResultCode.ARTICLE_NOT_FOUND);
+            throw new ArticleNotFoundException();
         }
         return article;
     }
@@ -263,7 +263,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     public ArticleEditVO getArticleEditById(Long id) {
         Article article = articleMapper.selectById(id);
         if (article == null) {
-            throw new BusinessException(ResultCode.ARTICLE_NOT_FOUND);
+            throw new ArticleNotFoundException();
         }
 
         ArticleEditVO vo = new ArticleEditVO();
@@ -405,7 +405,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     public void updateArticle(ArticleDTO articleDTO) {
         Article article = articleMapper.selectById(articleDTO.getId());
         if (article == null) {
-            throw new BusinessException(ResultCode.ARTICLE_NOT_FOUND);
+            throw new ArticleNotFoundException();
         }
 
         // 获取当前用户（直接从认证信息中获取）
@@ -545,7 +545,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
                 .eq(Article::getSlug, slug)
                 .eq(Article::getStatus, 1));
         if (article == null) {
-            throw new BusinessException(ResultCode.ARTICLE_NOT_FOUND);
+            throw new ArticleNotFoundException();
         }
         return getArticleDetail(article.getId(), null);
     }
@@ -805,7 +805,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
 
         Article article = articleMapper.selectById(articleId);
         if (article == null) {
-            throw new BusinessException(ResultCode.ARTICLE_NOT_FOUND);
+            throw new ArticleNotFoundException();
         }
 
         // 获取当前用户（直接从认证信息中获取）
@@ -834,7 +834,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     public void updateTopStatus(Long id, Integer isTop) {
         Article article = articleMapper.selectById(id);
         if (article == null) {
-            throw new BusinessException(ResultCode.ARTICLE_NOT_FOUND);
+            throw new ArticleNotFoundException();
         }
         article.setIsTop(isTop);
         articleMapper.updateById(article);
@@ -845,7 +845,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     public void updateRecommendStatus(Long id, Integer isRecommend) {
         Article article = articleMapper.selectById(id);
         if (article == null) {
-            throw new BusinessException(ResultCode.ARTICLE_NOT_FOUND);
+            throw new ArticleNotFoundException();
         }
         article.setIsRecommend(isRecommend);
         articleMapper.updateById(article);
@@ -1249,7 +1249,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
                 .eq(Article::getType, Article.ArticleType.PAGE)
                 .eq(Article::getStatus, 1));
         if (article == null) {
-            throw new BusinessException(ResultCode.ARTICLE_NOT_FOUND);
+            throw new ArticleNotFoundException();
         }
 
         ArticleDetailVO detailVO = new ArticleDetailVO();
@@ -1339,7 +1339,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     public void updatePage(ArticleDTO articleDTO) {
         Article article = articleMapper.selectById(articleDTO.getId());
         if (article == null) {
-            throw new BusinessException(ResultCode.ARTICLE_NOT_FOUND);
+            throw new ArticleNotFoundException();
         }
 
         // 检查slug是否重复
@@ -1374,7 +1374,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     public void updatePageStatus(Long id, Integer status) {
         Article article = articleMapper.selectById(id);
         if (article == null) {
-            throw new BusinessException(ResultCode.ARTICLE_NOT_FOUND);
+            throw new ArticleNotFoundException();
         }
         article.setStatus(status);
         articleMapper.updateById(article);
@@ -1385,7 +1385,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     public void updatePageAllowComment(Long id, Integer allowComment) {
         Article article = articleMapper.selectById(id);
         if (article == null) {
-            throw new BusinessException(ResultCode.ARTICLE_NOT_FOUND);
+            throw new ArticleNotFoundException();
         }
         article.setAllowComment(allowComment);
         articleMapper.updateById(article);

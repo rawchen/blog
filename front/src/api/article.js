@@ -6,11 +6,12 @@ export function getArticleList(data) {
 }
 
 export function getArticleDetail(id, password) {
-  return request({ url: `/article/detail/${id}`, method: 'get', params: { password } })
+  // silent: 文章不存在时由页面渲染 404，不弹出全局错误提示
+  return request({ url: `/article/detail/${id}`, method: 'get', params: { password }, silent: true })
 }
 
 export function getArticleBySlug(slug) {
-  return request({ url: `/article/slug/${slug}`, method: 'get' })
+  return request({ url: `/article/slug/${slug}`, method: 'get', silent: true })
 }
 
 export function incrementViewCount(id) {
@@ -135,7 +136,7 @@ export function getPageList() {
 
 // 前台根据别名获取独立页面详情
 export function getPageBySlug(slug) {
-  return request({ url: `/article/page/${slug}`, method: 'get' })
+  return request({ url: `/article/page/${slug}`, method: 'get', silent: true })
 }
 
 // 后台获取独立页面列表
