@@ -56,7 +56,7 @@ public class FriendLinkController {
     @ApiOperation("获取验证码（前台）")
     @GetMapping("/captcha")
     public R<Map<String, Object>> getCaptcha() {
-        String sessionId = "captcha_" + System.currentTimeMillis();
+        String sessionId = CaptchaUtil.newSessionId();
         Map<String, Object> captcha = CaptchaUtil.generateCaptcha(sessionId);
         return R.ok(captcha);
     }

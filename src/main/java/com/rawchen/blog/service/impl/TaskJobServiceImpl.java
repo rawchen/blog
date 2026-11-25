@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.quartz.*;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +28,8 @@ import java.time.ZoneId;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.stream.Collectors;
 
 /**
@@ -52,6 +55,13 @@ public class TaskJobServiceImpl extends ServiceImpl<TaskJobMapper, TaskJob> impl
 
     @Autowired
     private JobHandlerFactory jobHandlerFactory;
+
+    /**
+     * 手动触发任务使用的有界线程池
+     */
+    @Autowired
+    @Qualifier("taskJobExecutor")
+    private ThreadPoolExecutor taskJobExecutor;
 
     @Override
     public Page<TaskJobVO> getJobPage(int page, int size, String jobName, String jobType, Integer enabled) {
@@ -184,45 +194,59 @@ public class TaskJobServiceImpl extends ServiceImpl<TaskJobMapper, TaskJob> impl
         Integer timeoutSeconds = job.getTimeoutSeconds();
         String alertEmail = job.getAlertEmail();
 
-        new Thread(() -> {
-            try {
-                JobDataMap jobDataMap = new JobDataMap();
-                jobDataMap.put("jobId", id);
-                jobDataMap.put("jobName", job.getJobName());
-                jobDataMap.put("handlerName", handlerName);
-                jobDataMap.put("handlerParams", handlerParams);
-                jobDataMap.put("timeoutSeconds", timeoutSeconds);
-                jobDataMap.put("alertEmail", alertEmail);
-                jobDataMap.put("executionId", executionId);
+        // 使用有界线程池执行，避免每次触发都新建 OS 线程
+        // （线程数不受控会持续消耗 native 内存，并让 glibc 不断新建 malloc arena）
+        try {
+            taskJobExecutor.execute(() -> {
+                try {
+                    JobDataMap jobDataMap = new JobDataMap();
+                    jobDataMap.put("jobId", id);
+                    jobDataMap.put("jobName", job.getJobName());
+                    jobDataMap.put("handlerName", handlerName);
+                    jobDataMap.put("handlerParams", handlerParams);
+                    jobDataMap.put("timeoutSeconds", timeoutSeconds);
+                    jobDataMap.put("alertEmail", alertEmail);
+                    jobDataMap.put("executionId", executionId);
 
-                String result = jobHandlerFactory.executeHandler(handlerName, jobDataMap);
+                    String result = jobHandlerFactory.executeHandler(handlerName, jobDataMap);
 
-                // 更新执行日志为成功
-                TaskExecutionLog successLog = executionLogService.getByExecutionId(executionId);
-                if (successLog != null) {
-                    successLog.setStatus("SUCCESS");
-                    successLog.setEndTime(LocalDateTime.now());
-                    successLog.setResultMessage(result);
-                    executionLogService.updateLog(successLog);
+                    // 更新执行日志为成功
+                    TaskExecutionLog successLog = executionLogService.getByExecutionId(executionId);
+                    if (successLog != null) {
+                        successLog.setStatus("SUCCESS");
+                        successLog.setEndTime(LocalDateTime.now());
+                        successLog.setResultMessage(result);
+                        executionLogService.updateLog(successLog);
+                    }
+
+                    log.info("异步执行任务成功: {}", job.getJobName());
+                } catch (Exception e) {
+                    log.error("异步执行任务失败: {}", job.getJobName(), e);
+                    TaskExecutionLog failedLog = executionLogService.getByExecutionId(executionId);
+                    if (failedLog != null) {
+                        failedLog.setStatus("FAILED");
+                        failedLog.setEndTime(LocalDateTime.now());
+                        failedLog.setErrorMessage(e.getMessage());
+                        executionLogService.updateLog(failedLog);
+                    }
                 }
 
-                log.info("异步执行任务成功: {}", job.getJobName());
-            } catch (Exception e) {
-                log.error("异步执行任务失败: {}", job.getJobName(), e);
-                TaskExecutionLog failedLog = executionLogService.getByExecutionId(executionId);
-                if (failedLog != null) {
-                    failedLog.setStatus("FAILED");
-                    failedLog.setEndTime(LocalDateTime.now());
-                    failedLog.setErrorMessage(e.getMessage());
-                    executionLogService.updateLog(failedLog);
-                }
+                // 更新最后执行时间
+                taskJobMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<TaskJob>()
+                        .eq(TaskJob::getId, id)
+                        .set(TaskJob::getLastRunTime, LocalDateTime.now()));
+            });
+        } catch (RejectedExecutionException e) {
+            log.error("任务执行队列已满，触发任务失败: {}", job.getJobName(), e);
+            TaskExecutionLog rejectedLog = executionLogService.getByExecutionId(executionId);
+            if (rejectedLog != null) {
+                rejectedLog.setStatus("FAILED");
+                rejectedLog.setEndTime(LocalDateTime.now());
+                rejectedLog.setErrorMessage("任务执行队列已满，请稍后再试");
+                executionLogService.updateLog(rejectedLog);
             }
-
-            // 更新最后执行时间
-            taskJobMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<TaskJob>()
-                    .eq(TaskJob::getId, id)
-                    .set(TaskJob::getLastRunTime, LocalDateTime.now()));
-        }).start();
+            throw new BusinessException("任务执行队列已满，请稍后再试");
+        }
 
         log.info("触发任务已提交: {}", job.getJobName());
     }

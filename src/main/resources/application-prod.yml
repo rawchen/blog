@@ -55,7 +55,34 @@ knife4j:
   enable: false
   production: true
 
+# MyBatis Plus配置（生产环境覆盖 application.yml）
+mybatis-plus:
+  configuration:
+    # 关键：application.yml 里配的是 StdOutImpl，必须在生产环境覆盖掉。
+    #
+    # StdOutImpl 会绕过 SLF4J，把所有 SQL（==> Preparing / <== Row）、
+    # SqlSession 生命周期（Creating/Closing non transactional SqlSession）、
+    # 以及 SpringManagedTransaction 的 "JDBC Connection [...] will not be managed by Spring"
+    # 全部直接打印到 stdout（最终落到 app.log）。
+    #
+    # 注意：StdOutImpl.isDebugEnabled() 恒为 true，
+    # 所以 logging.level.* 对它完全无效，必须换实现类才能真正关掉。
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+
 # 日志级别
 logging:
   level:
+    root: info
     com.rawchen.blog: info
+    # application.yml 里是 debug。mapper 是更精确的 logger，
+    # 不会被上面的 com.rawchen.blog: info 覆盖，必须单独声明
+    com.rawchen.blog.mapper: info
+    com.baomidou.mybatisplus: info
+    org.mybatis: info
+    org.mybatis.spring: info
+    org.springframework.jdbc: info
+    org.springframework.jdbc.core: info
+    org.springframework.transaction: info
+    org.springframework.web.servlet.mvc.method.annotation: info
+    org.springframework.web.filter: info
+    org.quartz: info

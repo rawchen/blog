@@ -72,14 +72,18 @@ public class MusicServiceImpl implements MusicService {
             log.debug("EAPI请求: url={}, apiPath={}, body={}", url, apiPath, bodyJson);
 
             Map<String, String> headers = getHeaders();
-            HttpResponse response = HttpRequest.post(url)
+            String result;
+            // 必须及时关闭响应，否则底层 HttpURLConnection 不会被断开，
+            // 连接与缓冲区会一直占用，直到 GC 回收
+            try (HttpResponse response = HttpRequest.post(url)
                     .headerMap(headers, true)
                     .body("params=" + params)
                     .timeout(20000)
-                    .execute();
-
-            String result = response.body();
-            log.debug("EAPI响应状态: {}", response.getStatus());
+                    .execute()) {
+                result = response.body();
+                log.debug("EAPI响应状态: {}", response.getStatus());
+            }
+            result = result == null ? "" : result;
             log.debug("EAPI响应: {}", result.length() > 1000 ? result.substring(0, 1000) + "..." : result);
 
             if (result.contains("\"code\":")) {
@@ -120,16 +124,13 @@ public class MusicServiceImpl implements MusicService {
                 for (int i = 0; i < songs.size(); i++) {
                     JSONObject song = songs.getJSONObject(i);
                     MusicVO vo = convertSongJsonToVO(song);
-                    // 获取播放链接
-                    if (vo != null && StrUtil.isNotBlank(vo.getId())) {
-                        MusicUrlVO urlVo = url(vo.getId(), 320);
-                        if (urlVo != null && StrUtil.isNotBlank(urlVo.getUrl())) {
-                            vo.setUrl(urlVo.getUrl());
-                        }
-                        // 歌词链接（前端播放器直接按该地址拉取 LRC 文本）
-                        vo.setLrc("/api/music/lyric/" + vo.getId() + "/text");
-                    }
                     if (vo != null) {
+                        // 不在这里逐条请求播放链接（N+1）：一次搜索会产生 limit 次额外 HTTP 请求，
+                        // 每次最长阻塞 20 秒。播放链接改由前端在真正播放时按需请求 /api/music/url/{id}
+                        if (StrUtil.isNotBlank(vo.getId())) {
+                            // 歌词链接（前端播放器直接按该地址拉取 LRC 文本）
+                            vo.setLrc("/api/music/lyric/" + vo.getId() + "/text");
+                        }
                         list.add(vo);
                     }
                 }
