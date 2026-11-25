@@ -36,7 +36,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(ArticleNotFoundException.class)
     public R<?> handleArticleNotFoundException(ArticleNotFoundException e) {
-        log.warn("文章不存在: {}", e.getMessage());
+        log.warn("业务异常: {}", e.getMessage());
         return R.fail(ResultCode.ARTICLE_NOT_FOUND.getCode(), e.getMessage());
     }
 
