@@ -137,13 +137,14 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     public ArticleDetailVO getArticleDetail(Long id, String password) {
         Article article = articleMapper.selectById(id);
         if (article == null) {
-            throw new ArticleNotFoundException();
+            // 前台查询：爬虫猜测 ID 命中不存在的文章是常态，日志降级为 DEBUG
+            throw ArticleNotFoundException.silent();
         }
 
         // 状态判断：0-待审、4-私密完全不可访问
         Integer status = article.getStatus();
         if (status == 0 || status == 4) {
-            throw new ArticleNotFoundException();
+            throw ArticleNotFoundException.silent();
         }
 
         ArticleDetailVO detailVO = new ArticleDetailVO();
@@ -545,7 +546,8 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
                 .eq(Article::getSlug, slug)
                 .eq(Article::getStatus, 1));
         if (article == null) {
-            throw new ArticleNotFoundException();
+            // 前台查询：日志降级为 DEBUG
+            throw ArticleNotFoundException.silent();
         }
         return getArticleDetail(article.getId(), null);
     }
@@ -1249,7 +1251,8 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
                 .eq(Article::getType, Article.ArticleType.PAGE)
                 .eq(Article::getStatus, 1));
         if (article == null) {
-            throw new ArticleNotFoundException();
+            // 前台查询：日志降级为 DEBUG
+            throw ArticleNotFoundException.silent();
         }
 
         ArticleDetailVO detailVO = new ArticleDetailVO();

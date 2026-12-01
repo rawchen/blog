@@ -32,11 +32,16 @@ public class GlobalExceptionHandler {
     /**
      * 文章不存在异常
      * <p>
-     * 属于可预期的业务场景（如访问已删除/不可访问的文章），仅 WARN 记录，不打印异常堆栈
+     * 前台查询场景（爬虫猜测 ID 命中不存在的文章）降级为 DEBUG 记录，
+     * 后台管理场景保持 WARN，两者都不打印异常堆栈
      */
     @ExceptionHandler(ArticleNotFoundException.class)
     public R<?> handleArticleNotFoundException(ArticleNotFoundException e) {
-        log.warn("业务异常: {}", e.getMessage());
+        if (e.isDebug()) {
+            log.debug("业务异常: {}", e.getMessage());
+        } else {
+            log.warn("业务异常: {}", e.getMessage());
+        }
         return R.fail(ResultCode.ARTICLE_NOT_FOUND.getCode(), e.getMessage());
     }
 

@@ -10,9 +10,9 @@ spring:
       minimum-idle: 10
       maximum-pool-size: 50
       connection-timeout: 30000
-      idle-timeout: 600000
-      max-lifetime: 1800000
-      connection-test-query: SELECT 1
+      max-lifetime: 540000
+      keepalive-time: 120000
+      idle-timeout: 300000
 
   # 邮件配置
   mail:
