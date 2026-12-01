@@ -14,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -83,6 +84,32 @@ public class MomentServiceImpl extends ServiceImpl<MomentMapper, Moment> impleme
     public void deleteMoment(Long id) {
         momentMapper.deleteById(id);
         log.info("删除动态成功: {}", id);
+    }
+
+    /**
+     * 全量替换动态数据
+     * <p>
+     * 清空与插入在同一事务内完成：插入阶段出现任何异常都会整体回滚，
+     * 不会出现「表被清空但数据没插进去」的中间状态
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void replaceAll(List<Moment> moments) {
+        momentMapper.delete(new LambdaQueryWrapper<>());
+        log.info("已清空原有动态数据");
+
+        if (moments == null || moments.isEmpty()) {
+            log.info("本次无动态数据待写入");
+            return;
+        }
+
+        // 分批插入，避免单批次 SQL 过大占用过多内存
+        int batchSize = 200;
+        for (int i = 0; i < moments.size(); i += batchSize) {
+            List<Moment> batch = moments.subList(i, Math.min(i + batchSize, moments.size()));
+            this.saveBatch(batch, batchSize);
+        }
+        log.info("动态数据写入完成, 共{}条", moments.size());
     }
 
     private MomentVO convertToVO(Moment moment) {

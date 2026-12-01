@@ -50,7 +50,10 @@ function TagPage() {
     setLoading(true)
     try {
       const params = { current: 1, size: 20 }
-      if (id) params.tagId = id
+      // 路由参数未必是数字（爬虫会猜测 URL），只有合法的数字 ID 才传给后端
+      if (/^\d+$/.test(id || '')) {
+        params.tagId = Number(id)
+      }
       const res = await getArticleList(params)
       setArticles(res.data.records || [])
       setTotal(res.data.total || 0)

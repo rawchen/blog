@@ -26,7 +26,7 @@ const handleAuthExpired = () => {
 }
 
 // 静默错误码：资源不存在等可预期场景由页面自行处理，不弹出全局错误提示
-const SILENT_CODES = [1201, 404]
+const SILENT_CODES = [1201, 404, 400]
 
 // 请求配置中声明 silent: true 时不弹出全局错误提示；也可用 silentCode 指定按错误码静默
 const isSilent = (config, code) => {
@@ -36,7 +36,11 @@ const isSilent = (config, code) => {
   if (config.silent === true) {
     return true
   }
-  return config.silentCode !== undefined && SILENT_CODES.includes(config.silentCode)
+  if (config.silentCode === undefined) {
+    return false
+  }
+  // 必须与「实际返回的错误码」比较，否则 silentCode 会误伤该请求的所有错误
+  return config.silentCode === code && SILENT_CODES.includes(code)
 }
 
 request.interceptors.response.use(

@@ -147,12 +147,27 @@ public class GlobalExceptionHandler {
 
     /**
      * 参数类型不匹配异常
+     * <p>
+     * 多数由爬虫/扫描器传入非法路径参数引起（如 /api/article/detail/abc），
+     * 属于可预期的客户端错误，仅 WARN 记录，不打印堆栈
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public R<?> handleMethodArgumentTypeMismatchException(MethodArgumentTypeMismatchException e) {
         String message = String.format("参数 '%s' 类型错误", e.getName());
-        log.error("参数类型不匹配: {}", message, e);
+        log.warn("参数类型不匹配: {}", message);
         return R.fail(ResultCode.BAD_REQUEST.getCode(), message);
+    }
+
+    /**
+     * 数字格式异常
+     * <p>
+     * 通常由爬虫猜测 URL 路径参数引起（如 categoryId="Thymeleaf"），
+     * 属于可预期的客户端错误，仅 WARN 记录，不打印堆栈
+     */
+    @ExceptionHandler(NumberFormatException.class)
+    public R<?> handleNumberFormatException(NumberFormatException e) {
+        log.warn("参数格式非法: {}", e.getMessage());
+        return R.fail(ResultCode.BAD_REQUEST.getCode(), "参数格式非法");
     }
 
     /**

@@ -2,7 +2,8 @@ import request from '../utils/request'
 
 // 前台接口
 export function getArticleList(data) {
-  return request({ url: '/article/article-list', method: 'post', data })
+  // silentCode: 400 参数非法时不弹出全局错误提示
+  return request({ url: '/article/article-list', method: 'post', data, silentCode: 400 })
 }
 
 export function getArticleDetail(id, password) {

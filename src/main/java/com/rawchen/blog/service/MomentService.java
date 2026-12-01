@@ -45,4 +45,13 @@ public interface MomentService extends IService<Moment> {
      * 批量保存动态
      */
 //    void saveBatch(List<Moment> moments);
+
+    /**
+     * 全量替换动态数据（清空 + 批量插入）
+     * <p>
+     * 清空与插入必须在同一事务内完成，否则插入阶段失败会导致动态数据被清空且无法回滚
+     *
+     * @param moments 待写入的动态列表
+     */
+    void replaceAll(List<Moment> moments);
 }

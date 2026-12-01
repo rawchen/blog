@@ -1,11 +1,8 @@
 package com.rawchen.blog.scheduler.handler;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rawchen.blog.entity.Moment;
-import com.rawchen.blog.mapper.MomentMapper;
 import com.rawchen.blog.service.MomentService;
 import com.rawchen.blog.scheduler.HandlerParam;
 import com.rawchen.blog.scheduler.JobHandler;
@@ -34,9 +31,6 @@ import java.util.Map;
 @Slf4j
 @Component
 public class RefreshRssHandler implements JobHandler {
-
-    @Autowired
-    private MomentMapper momentMapper;
 
     @Autowired
     private MomentService momentService;
@@ -124,11 +118,7 @@ public class RefreshRssHandler implements JobHandler {
                 return "获取文章列表失败";
             }
 
-            // 4. 清空数据库
-            momentMapper.delete(new LambdaQueryWrapper<>());
-            log.info("已清空原有动态数据");
-
-            // 5. 批量插入新数据
+            // 4. 全量替换数据库（清空 + 批量插入在同一事务内，失败整体回滚）
             List<Moment> moments = new ArrayList<>();
             for (JsonNode item : items) {
                 Moment moment = convertToMoment(item, subscriptionMap, rssUrl);
@@ -136,10 +126,10 @@ public class RefreshRssHandler implements JobHandler {
                     moments.add(moment);
                 }
             }
-            // 批量插入
-            momentService.saveBatch(moments);
+            momentService.replaceAll(moments);
 
-            String result = String.format("RSS订阅刷新完成: 获取%d条, 插入%d条", moments.size(), moments.size());
+            String result = String.format("RSS订阅刷新完成: 拉取%d条, 成功%d条, 失败%d条",
+                    items.size(), moments.size(), items.size() - moments.size());
             log.info(result);
             return result;
 
@@ -306,7 +296,7 @@ public class RefreshRssHandler implements JobHandler {
             return moment;
 
         } catch (Exception e) {
-            log.warn("转换文章失败", e);
+            log.warn("转换文章失败[{}]: {}", item.path("title").asText(""), e.getMessage());
             return null;
         }
     }

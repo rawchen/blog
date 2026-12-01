@@ -58,12 +58,39 @@ public class ArticleController {
     @PostMapping("/article-list")
     @AccessLogAnnotation("HOME")
     public R<PageResult<ArticleVO>> getArticleList(@RequestBody Map<String, Object> params) {
-        Long current = params.get("current") != null ? Long.valueOf(params.get("current").toString()) : 1L;
+        Long current = parseIdParam(params.get("current"), 1L);
         // size 不再使用前端传入值，由后端配置决定
-        Long categoryId = params.get("categoryId") != null ? Long.valueOf(params.get("categoryId").toString()) : null;
-        Long tagId = params.get("tagId") != null ? Long.valueOf(params.get("tagId").toString()) : null;
+        Long categoryId = parseIdParam(params.get("categoryId"), null);
+        Long tagId = parseIdParam(params.get("tagId"), null);
         String keyword = params.get("keyword") != null ? params.get("keyword").toString() : null;
         return R.ok(articleService.getArticleList(current, null, categoryId, tagId, keyword));
+    }
+
+    /**
+     * 安全解析 Long 类型参数
+     * <p>
+     * 前端路由参数（/category/:id、/tag/:id）允许任意字符串，爬虫也会据此猜测 URL，
+     * 若直接 Long.valueOf 会抛 NumberFormatException，进而触发 ERROR 级日志堆栈刷屏。
+     * 这里解析失败时回退默认值，并仅以 WARN 记录。
+     *
+     * @param value        原始参数值
+     * @param defaultValue 解析失败时的默认值
+     */
+    private Long parseIdParam(Object value, Long defaultValue) {
+        if (value == null) {
+            return defaultValue;
+        }
+        String text = value.toString().trim();
+        if (text.isEmpty()) {
+            return defaultValue;
+        }
+        try {
+            long parsed = Long.parseLong(text);
+            return parsed > 0 ? parsed : defaultValue;
+        } catch (NumberFormatException e) {
+            log.warn("忽略非法ID参数: {}", text);
+            return defaultValue;
+        }
     }
 
     @ApiOperation("获取文章详情（前台）")
