@@ -12,6 +12,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
+
 /**
  * 阿里云OSS STS服务实现
  *
@@ -22,11 +24,56 @@ import org.springframework.stereotype.Service;
 @Service
 public class OssStsServiceImpl implements OssStsService {
 
+    /**
+     * 凭证提前刷新阈值（秒）：剩余有效期不足该值时重新申请
+     */
+    private static final long REFRESH_THRESHOLD_SECONDS = 300L;
+
     @Autowired
     private OssConfig ossConfig;
 
+    /**
+     * 缓存的临时凭证，避免前端上传、后端转存时每次都调用 AssumeRole
+     */
+    private volatile StsTokenVO cachedToken;
+
+    private final Object tokenLock = new Object();
+
     @Override
     public StsTokenVO getStsToken() {
+        StsTokenVO cached = this.cachedToken;
+        if (cached != null && !isExpiring(cached)) {
+            return cached;
+        }
+        synchronized (tokenLock) {
+            cached = this.cachedToken;
+            if (cached == null || isExpiring(cached)) {
+                this.cachedToken = requestStsToken();
+            }
+            return this.cachedToken;
+        }
+    }
+
+    /**
+     * 判断凭证是否即将过期（剩余有效期不足刷新阈值时需要重新申请）
+     */
+    private boolean isExpiring(StsTokenVO token) {
+        if (token == null || token.getExpiration() == null) {
+            return true;
+        }
+        try {
+            Instant expiration = Instant.parse(token.getExpiration());
+            return Instant.now().plusSeconds(REFRESH_THRESHOLD_SECONDS).isAfter(expiration);
+        } catch (Exception e) {
+            log.warn("解析STS凭证过期时间失败, expiration: {}, 按已过期处理", token.getExpiration());
+            return true;
+        }
+    }
+
+    /**
+     * 向STS申请临时凭证
+     */
+    private StsTokenVO requestStsToken() {
         try {
             // STS服务接入点，根据主账号地域选择
             String endpoint = "sts.cn-hangzhou.aliyuncs.com";
@@ -98,7 +145,13 @@ public class OssStsServiceImpl implements OssStsService {
                         "      \"Effect\": \"Allow\"," +
                         "      \"Action\": [" +
                         "        \"oss:PutObject\"," +
-                        "        \"oss:GetObject\"" +
+                        "        \"oss:GetObject\"," +
+                        "        \"oss:DeleteObject\"," +
+                        "        \"oss:AbortMultipartUpload\"," +
+                        "        \"oss:ListParts\"," +
+                        "        \"oss:InitiateMultipartUpload\"," +
+                        "        \"oss:UploadPart\"," +
+                        "        \"oss:CompleteMultipartUpload\"" +
                         "      ]," +
                         "      \"Resource\": [" +
                         "        \"acs:oss:*:*:%s\"," +
