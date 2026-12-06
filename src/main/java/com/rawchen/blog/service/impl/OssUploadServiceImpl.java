@@ -1,7 +1,7 @@
 package com.rawchen.blog.service.impl;
 
-import com.aliyuncs.oss.OSS;
-import com.aliyuncs.oss.OSSClientBuilder;
+import com.aliyun.oss.OSS;
+import com.aliyun.oss.OSSClientBuilder;
 import com.rawchen.blog.config.OssConfig;
 import com.rawchen.blog.service.OssStsService;
 import com.rawchen.blog.service.OssUploadService;
