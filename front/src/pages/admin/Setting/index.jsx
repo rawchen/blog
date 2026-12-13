@@ -35,6 +35,8 @@ const camelToSnake = {
   ossStyleLogo: 'oss_style_logo',
   gravatarDomain: 'gravatar_domain',
   musicU: 'music_u',
+  musicQqCookie: 'music_qq_cookie',
+  musicKugouCookie: 'music_kugou_cookie',
   articlePageSize: 'article_page_size',
   relatedPostsEnabled: 'related_posts_enabled',
   commentEnabled: 'comment_enabled',
@@ -188,8 +190,15 @@ function Setting() {
       }
       // 直接发送下划线格式
       const configs = Object.entries(values)
-        .filter(([_, v]) => v !== undefined && v !== '')
+        .filter(([key, v]) => key !== 'music_qq_cookie' && key !== 'music_kugou_cookie' && v !== undefined && v !== '')
         .map(([key, value]) => ({ configKey: key, configValue: value }))
+      // Cookie 允许被清空，不能被上面的空值过滤逻辑丢弃
+      if (values.music_qq_cookie !== undefined) {
+        configs.push({ configKey: 'music_qq_cookie', configValue: values.music_qq_cookie })
+      }
+      if (values.music_kugou_cookie !== undefined) {
+        configs.push({ configKey: 'music_kugou_cookie', configValue: values.music_kugou_cookie })
+      }
       await updateConfigs(configs)
       message.success('保存成功')
       // 更新 localStorage 缓存，转换为驼峰格式
@@ -323,6 +332,12 @@ function Setting() {
               </Form.Item>
               <Form.Item label={<span><Tooltip title="用户身份验证令牌，关联网易云音乐账号信息，用于解除VIP歌曲30秒限制。"><QuestionCircleOutlined style={{ color: '#999', marginLeft: 4 }} /></Tooltip> 网易云令牌</span>} name="music_u">
                 <Input placeholder="登录music.163.com后Cookie中MUSIC_U"/>
+              </Form.Item>
+              <Form.Item label={<span><Tooltip title="QQ音乐账号Cookie。登录y.qq.com后复制完整Cookie（需包含uin、qqmusic_key等登录态），服务端将按该账号的会员权限校验VIP曲目地址；账号无绿钻权限时VIP曲目仍无法播放，但可自动改用其它平台的同名音源。留空则使用匿名访问。"><QuestionCircleOutlined style={{ color: '#999', marginLeft: 4 }} /></Tooltip> QQ音乐Cookie</span>} name="music_qq_cookie">
+                <Input placeholder="登录y.qq.com后复制完整Cookie，例如 uin=xxx; qqmusic_key=xxx; psrf_qqaccess_token=xxx; ..."/>
+              </Form.Item>
+              <Form.Item label={<span><Tooltip title="酷狗音乐账号Cookie。登录kugou.com后复制Cookie（需包含 t 与 KugooID），服务端将使用签名接口获取播放地址，成功率与音质优于匿名访问。留空则使用匿名访问。"><QuestionCircleOutlined style={{ color: '#999', marginLeft: 4 }} /></Tooltip> 酷狗音乐Cookie</span>} name="music_kugou_cookie">
+                <Input placeholder="登录kugou.com后复制Cookie，例如 t=xxx; KugooID=xxx; kg_mid=xxx; uuid=xxx; ..."/>
               </Form.Item>
               <Form.Item label={<span><Tooltip title="打字机效果循环显示的技能，逗号分隔"><QuestionCircleOutlined style={{ color: '#999', marginLeft: 4 }} /></Tooltip> 打字机</span>}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

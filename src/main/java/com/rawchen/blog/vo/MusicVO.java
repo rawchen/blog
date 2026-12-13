@@ -60,6 +60,15 @@ public class MusicVO implements Serializable {
      */
     private String type;
 
+    /**
+     * 是否为 VIP / 付费曲目
+     *
+     * <p>由各平台接口的付费标记判定（如 QQ 音乐的 pay.pay_play、
+     * 网易云的 fee、酷狗的 privilege.paytype），
+     * 前端据此提前给出提示，避免用户点击后才发现无法播放。</p>
+     */
+    private Boolean vip;
+
     public MusicVO() {
         this.source = "netease";
         this.type = "song";

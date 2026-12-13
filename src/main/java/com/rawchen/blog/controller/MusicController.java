@@ -3,6 +3,7 @@ package com.rawchen.blog.controller;
 import cn.hutool.core.util.StrUtil;
 import com.rawchen.blog.common.R;
 import com.rawchen.blog.service.MusicService;
+import com.rawchen.blog.service.music.MusicPlatform;
 import com.rawchen.blog.vo.MusicLyricVO;
 import com.rawchen.blog.vo.MusicUrlVO;
 import com.rawchen.blog.vo.MusicVO;
@@ -27,7 +28,9 @@ import java.util.List;
 
 /**
  * 音乐控制器
- * 提供网易云音乐 API 接口
+ * 提供网易云音乐、酷狗音乐、腾讯QQ音乐 API 接口
+ *
+ * <p>通过 source 参数切换平台，默认 netease（网易云音乐）。</p>
  *
  * @author RawChen
  */
@@ -40,25 +43,35 @@ public class MusicController {
     private MusicService musicService;
 
     /**
-     * 音频下载时使用的 UA / Referer（网易云 CDN 有防盗链校验）
+     * 音频下载时使用的 UA / Referer（各平台 CDN 有防盗链校验）
      */
     private static final String DOWNLOAD_USER_AGENT =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
     private static final String DOWNLOAD_REFERER = "https://music.163.com/";
 
+    private static final String KUGOU_DOWNLOAD_USER_AGENT = "IPhone-8990-searchSong";
+    private static final String KUGOU_DOWNLOAD_REFERER = "http://www.kugou.com/";
+
+    private static final String TENCENT_DOWNLOAD_USER_AGENT =
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+    private static final String TENCENT_DOWNLOAD_REFERER = "https://y.qq.com/";
+
     @ApiOperation("搜索歌曲")
     @GetMapping("/search")
     public R<List<MusicVO>> search(
             @RequestParam String keyword,
-            @RequestParam(defaultValue = "30") Integer limit) {
-        List<MusicVO> list = musicService.search(keyword, limit);
+            @RequestParam(defaultValue = "30") Integer limit,
+            @RequestParam(defaultValue = MusicPlatform.SOURCE_NETEASE) String source) {
+        List<MusicVO> list = musicService.search(source, keyword, limit);
         return R.ok(list);
     }
 
     @ApiOperation("获取歌曲详情")
     @GetMapping("/song/{id}")
-    public R<MusicVO> song(@PathVariable String id) {
-        MusicVO vo = musicService.song(id);
+    public R<MusicVO> song(
+            @PathVariable String id,
+            @RequestParam(defaultValue = MusicPlatform.SOURCE_NETEASE) String source) {
+        MusicVO vo = musicService.song(source, id);
         if (vo == null) {
             return R.fail("未找到歌曲");
         }
@@ -70,8 +83,9 @@ public class MusicController {
     @GetMapping("/url/{id}")
     public R<MusicUrlVO> url(
             @PathVariable String id,
-            @RequestParam(defaultValue = "320") Integer br) {
-        MusicUrlVO vo = musicService.url(id, br);
+            @RequestParam(defaultValue = "320") Integer br,
+            @RequestParam(defaultValue = MusicPlatform.SOURCE_NETEASE) String source) {
+        MusicUrlVO vo = musicService.url(source, id, br);
         if (vo != null && vo.getUrl() != null && vo.getUrl().startsWith("http://")) {
             vo.setUrl(vo.getUrl().replace("http://", "https://"));
         }
@@ -80,16 +94,20 @@ public class MusicController {
 
     @ApiOperation("获取歌词")
     @GetMapping("/lyric/{id}")
-    public R<MusicLyricVO> lyric(@PathVariable String id) {
-        MusicLyricVO vo = musicService.lyric(id);
+    public R<MusicLyricVO> lyric(
+            @PathVariable String id,
+            @RequestParam(defaultValue = MusicPlatform.SOURCE_NETEASE) String source) {
+        MusicLyricVO vo = musicService.lyric(source, id);
         return R.ok(vo);
     }
 
     @ApiOperation("获取歌词(纯文本)")
     @GetMapping(value = "/lyric/{id}/text", produces = "text/plain;charset=UTF-8")
     @ResponseBody
-    public String lyricText(@PathVariable String id) {
-        MusicLyricVO vo = musicService.lyric(id);
+    public String lyricText(
+            @PathVariable String id,
+            @RequestParam(defaultValue = MusicPlatform.SOURCE_NETEASE) String source) {
+        MusicLyricVO vo = musicService.lyric(source, id);
         if (vo != null && vo.getLyric() != null) {
             return vo.getLyric();
         }
@@ -98,15 +116,19 @@ public class MusicController {
 
     @ApiOperation("获取歌单")
     @GetMapping("/playlist/{id}")
-    public R<List<MusicVO>> playlist(@PathVariable String id) {
-        List<MusicVO> list = musicService.playlist(id);
+    public R<List<MusicVO>> playlist(
+            @PathVariable String id,
+            @RequestParam(defaultValue = MusicPlatform.SOURCE_NETEASE) String source) {
+        List<MusicVO> list = musicService.playlist(source, id);
         return R.ok(list);
     }
 
     @ApiOperation("获取专辑")
     @GetMapping("/album/{id}")
-    public R<List<MusicVO>> album(@PathVariable String id) {
-        List<MusicVO> list = musicService.album(id);
+    public R<List<MusicVO>> album(
+            @PathVariable String id,
+            @RequestParam(defaultValue = MusicPlatform.SOURCE_NETEASE) String source) {
+        List<MusicVO> list = musicService.album(source, id);
         return R.ok(list);
     }
 
@@ -114,8 +136,9 @@ public class MusicController {
     @GetMapping("/artist/{id}")
     public R<List<MusicVO>> artist(
             @PathVariable String id,
-            @RequestParam(defaultValue = "50") Integer limit) {
-        List<MusicVO> list = musicService.artist(id, limit);
+            @RequestParam(defaultValue = "50") Integer limit,
+            @RequestParam(defaultValue = MusicPlatform.SOURCE_NETEASE) String source) {
+        List<MusicVO> list = musicService.artist(source, id, limit);
         return R.ok(list);
     }
 
@@ -131,28 +154,35 @@ public class MusicController {
     /**
      * 歌曲下载
      *
-     * 前端直接拿到的是网易云 CDN 地址，跨域且无法控制文件名，
+     * 前端直接拿到的是各平台 CDN 地址，跨域且无法控制文件名，
      * 这里由服务端代理转发音频流，并以附件形式返回，
      * 对外表现为「点击即可下载 mp3」。
      *
-     * @param id   歌曲ID
-     * @param br   码率（kbps），默认 320
-     * @param name 文件名（不含扩展名），为空时使用歌曲ID
+     * @param id     歌曲ID
+     * @param br     码率（kbps），默认 320
+     * @param name   文件名（不含扩展名），为空时使用歌曲ID
+     * @param source 音乐平台
      */
     @ApiOperation("下载歌曲")
     @GetMapping("/download/{id}")
     public ResponseEntity<StreamingResponseBody> download(
             @PathVariable String id,
             @RequestParam(defaultValue = "320") Integer br,
-            @RequestParam(required = false) String name) {
+            @RequestParam(required = false) String name,
+            @RequestParam(defaultValue = MusicPlatform.SOURCE_NETEASE) String source) {
 
-        MusicUrlVO urlVo = musicService.url(id, br);
+        MusicUrlVO urlVo = musicService.url(source, id, br);
         if (urlVo == null || StrUtil.isBlank(urlVo.getUrl())) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
 
         String audioUrl = urlVo.getUrl().replace("http://", "https://");
         String fileName = buildDownloadFileName(name, id);
+
+        // 若服务端跨平台回退成功，需使用回退平台的 UA / Referer，否则 CDN 防盗链会拦截
+        String effectiveSource = StrUtil.isBlank(urlVo.getSource()) ? source : urlVo.getSource();
+        final String userAgent = resolveDownloadUserAgent(effectiveSource);
+        final String referer = resolveDownloadReferer(effectiveSource);
 
         StreamingResponseBody body = outputStream -> {
             HttpURLConnection connection = null;
@@ -162,8 +192,8 @@ public class MusicController {
                 connection.setConnectTimeout(15000);
                 connection.setReadTimeout(60000);
                 connection.setInstanceFollowRedirects(true);
-                connection.setRequestProperty("User-Agent", DOWNLOAD_USER_AGENT);
-                connection.setRequestProperty("Referer", DOWNLOAD_REFERER);
+                connection.setRequestProperty("User-Agent", userAgent);
+                connection.setRequestProperty("Referer", referer);
 
                 int responseCode = connection.getResponseCode();
                 if (responseCode != HttpURLConnection.HTTP_OK) {
@@ -196,6 +226,34 @@ public class MusicController {
     }
 
     /**
+     * 按平台解析下载用的 User-Agent
+     */
+    private String resolveDownloadUserAgent(String source) {
+        String key = StrUtil.isBlank(source) ? MusicPlatform.SOURCE_NETEASE : source.trim().toLowerCase();
+        if (MusicPlatform.SOURCE_KUGOU.equals(key)) {
+            return KUGOU_DOWNLOAD_USER_AGENT;
+        }
+        if (MusicPlatform.SOURCE_TENCENT.equals(key)) {
+            return TENCENT_DOWNLOAD_USER_AGENT;
+        }
+        return DOWNLOAD_USER_AGENT;
+    }
+
+    /**
+     * 按平台解析下载用的 Referer
+     */
+    private String resolveDownloadReferer(String source) {
+        String key = StrUtil.isBlank(source) ? MusicPlatform.SOURCE_NETEASE : source.trim().toLowerCase();
+        if (MusicPlatform.SOURCE_KUGOU.equals(key)) {
+            return KUGOU_DOWNLOAD_REFERER;
+        }
+        if (MusicPlatform.SOURCE_TENCENT.equals(key)) {
+            return TENCENT_DOWNLOAD_REFERER;
+        }
+        return DOWNLOAD_REFERER;
+    }
+
+    /**
      * 构造下载文件名：过滤非法字符并补上 mp3 扩展名
      */
     private String buildDownloadFileName(String name, String id) {
@@ -221,41 +279,42 @@ public class MusicController {
     @GetMapping("/meting")
     public Object meting(
             @RequestParam String type,
-            @RequestParam String id) {
+            @RequestParam String id,
+            @RequestParam(defaultValue = MusicPlatform.SOURCE_NETEASE) String source) {
         switch (type) {
             case "song":
-                MusicVO song = musicService.song(id);
+                MusicVO song = musicService.song(source, id);
                 if (song == null) {
                     return Collections.emptyList();
                 }
                 convertUrlToHttps(song);
                 return song;
             case "playlist":
-                List<MusicVO> playlist = musicService.playlist(id);
+                List<MusicVO> playlist = musicService.playlist(source, id);
                 playlist.forEach(this::convertUrlToHttps);
                 return playlist;
             case "album":
-                List<MusicVO> album = musicService.album(id);
+                List<MusicVO> album = musicService.album(source, id);
                 album.forEach(this::convertUrlToHttps);
                 return album;
             case "artist":
-                List<MusicVO> artist = musicService.artist(id, 50);
+                List<MusicVO> artist = musicService.artist(source, id, 50);
                 artist.forEach(this::convertUrlToHttps);
                 return artist;
             case "name":
                 // name 类型用于搜索
-                List<MusicVO> search = musicService.search(id, 30);
+                List<MusicVO> search = musicService.search(source, id, 30);
                 search.forEach(this::convertUrlToHttps);
                 return search;
             case "url":
-                MusicUrlVO url = musicService.url(id, 320);
+                MusicUrlVO url = musicService.url(source, id, 320);
                 if (url != null && url.getUrl() != null && url.getUrl().startsWith("http://")) {
                     url.setUrl(url.getUrl().replace("http://", "https://"));
                 }
                 return url;
             case "lrc":
             case "lyric":
-                MusicLyricVO lyric = musicService.lyric(id);
+                MusicLyricVO lyric = musicService.lyric(source, id);
                 return lyric;
             default:
                 return Collections.emptyList();

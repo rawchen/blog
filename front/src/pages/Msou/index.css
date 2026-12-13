@@ -35,6 +35,46 @@
   font-size: 0.92rem;
 }
 
+/* ---------------- 音源切换 ---------------- */
+.msou-source-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 4px;
+  border: 1px solid var(--border-color);
+  border-radius: 20px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-sm);
+}
+
+.msou-source-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 16px;
+  padding: 6px 18px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.msou-source-btn:hover {
+  color: var(--accent);
+}
+
+.msou-source-btn.active {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+
+.msou-source-btn.active:hover {
+  color: #fff;
+  filter: brightness(1.08);
+}
+
 /* ---------------- 布局 ---------------- */
 /* 搜索列收窄、播放器列加宽（4:6），保证波形进度条完整可见 */
 .msou-layout {
@@ -299,6 +339,32 @@
   background: currentColor;
   display: inline-block;
   opacity: 0.6;
+}
+
+/* 歌曲所属平台标识 */
+.msou-song-source {
+  border: 1px solid var(--border-light);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  border-radius: 8px;
+  padding: 0 6px;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  flex: none;
+}
+
+/* VIP / 付费曲目标记 */
+.msou-song-vip {
+  display: inline-block;
+  margin-left: 6px;
+  border: 1px solid #f0a020;
+  border-radius: 6px;
+  padding: 0 5px;
+  font-size: 0.68rem;
+  line-height: 1.6;
+  color: #d48806;
+  background: rgba(240, 160, 32, 0.08);
+  vertical-align: middle;
 }
 
 .msou-song-actions {

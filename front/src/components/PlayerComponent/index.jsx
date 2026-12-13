@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
+import { message } from 'antd'
 import './index.css'
 import playerManager, { generatePlayerId } from './playerManager'
 import { getStoredVolume, setStoredVolume, subscribeVolumeChange } from '../../utils/playerVolume'
@@ -419,17 +420,36 @@ const PlayerComponent = React.memo(function PlayerComponent({
         // 如果没有URL，动态获取
         if (!songUrl && currentSong.id) {
           try {
-            const response = await fetch(`/api/music/url/${currentSong.id}?br=320`)
+            const source = currentSong.source || 'netease'
+            const response = await fetch(
+              `/api/music/url/${encodeURIComponent(currentSong.id)}?br=320&source=${encodeURIComponent(source)}`
+            )
             const data = await response.json()
-            if (data && data.data && data.data.url) {
-              songUrl = toHttps(data.data.url)
-              // 更新歌曲URL缓存
+            const urlVo = data?.data
+            if (urlVo && urlVo.url) {
+              songUrl = toHttps(urlVo.url)
+              // 更新歌曲URL缓存；若后端跨平台回退，需同步替换歌曲 ID 与音源平台，
+              // 否则后续歌词 / 波形仍会按原平台的 ID 去请求而拿不到
               setSongs(prev => prev.map((s, i) =>
-                i === currentIndex ? { ...s, url: songUrl } : s
+                i === currentIndex
+                  ? {
+                      ...s,
+                      url: songUrl,
+                      id: urlVo.songId || s.id,
+                      source: urlVo.source || s.source
+                    }
+                  : s
               ))
+              if (urlVo.source && urlVo.source !== source) {
+                message.info(urlVo.message || '已切换到其它音源')
+              }
+            } else {
+              // 无播放地址时给出明确原因（VIP 付费曲目 / 平台限流等）
+              message.warning(urlVo?.message || '该歌曲暂无可用音源')
             }
           } catch (err) {
             console.error('获取播放链接失败:', err)
+            message.warning('获取播放链接失败，请稍后重试')
           }
         }
         if (songUrl) {
@@ -441,7 +461,9 @@ const PlayerComponent = React.memo(function PlayerComponent({
       }
       playSong()
     }
-  }, [currentIndex, songs])
+    // playToken 变化代表外部发起了一次新的播放请求：
+    // 即使目标歌曲与当前曲目相同（currentIndex 未变），也要重新装载音源
+  }, [currentIndex, songs, playToken])
 
   // 播放状态变为「播放中」时确保音频真正开始/恢复播放
   // （切歌之外的路径（如列表里点击当前这首）不会触发上面的 src 变化）

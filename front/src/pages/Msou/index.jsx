@@ -1,7 +1,14 @@
 import React, { useCallback, useMemo, useState } from 'react'
 import { message } from 'antd'
 import PlayerComponent from '../../components/PlayerComponent'
-import { searchMusic, getMusicPlaylist, buildMusicDownloadUrl } from '../../api/music'
+import {
+  MUSIC_SOURCES,
+  DEFAULT_MUSIC_SOURCE,
+  searchMusic,
+  getMusicPlaylist,
+  getMusicUrl,
+  buildMusicDownloadUrl
+} from '../../api/music'
 import { normalizeSongs } from '../../utils/musicUtil'
 import './index.css'
 
@@ -10,13 +17,22 @@ const EMPTY_SONGS = []
 
 const HOT_KEYWORDS = ['周杰伦', '林俊杰', '陈奕迅', '薛之谦', '邓紫棋', '五月天', '孙燕姿', '华语热歌']
 
+// 各平台歌单ID提示
+const PLAYLIST_PLACEHOLDER = {
+  netease: '输入网易云歌单ID',
+  kugou: '输入酷狗歌单ID',
+  tencent: '输入QQ音乐歌单ID'
+}
+
 /**
  * 音乐搜索 / 播放 / 下载页
  *
+ * - 支持网易云音乐 / 酷狗音乐 / QQ音乐三个音源切换
  * - 左侧：搜索结果与歌单歌曲列表
  * - 右侧：波形播放器（复用 PlayerComponent，受控歌曲列表）
  */
 const Msou = () => {
+  const [source, setSource] = useState(DEFAULT_MUSIC_SOURCE)
   const [keyword, setKeyword] = useState('')
   const [searching, setSearching] = useState(false)
   const [results, setResults] = useState([])
@@ -36,7 +52,29 @@ const Msou = () => {
 
   const playerSongs = playerSource ? playerSource.songs : EMPTY_SONGS
 
-  // 搜索网易云音乐
+  const sourceLabel = useMemo(() => {
+    const matched = MUSIC_SOURCES.find(item => item.value === source)
+    return matched ? matched.label : '网易云音乐'
+  }, [source])
+
+  const sourceShort = useMemo(() => {
+    const matched = MUSIC_SOURCES.find(item => item.value === source)
+    return matched ? matched.short : '网易云'
+  }, [source])
+
+  // 切换音源：清空当前结果，避免不同平台的歌曲ID混用
+  const handleSourceChange = useCallback((next) => {
+    if (next === source) return
+    setSource(next)
+    setResults([])
+    setSearched(false)
+    setPlaylistSongs([])
+    setPlayerSource(null)
+    setPlayIndex(-1)
+    setCurrentSongId(null)
+  }, [source])
+
+  // 搜索歌曲
   const handleSearch = useCallback(async (target) => {
     const kw = (target !== undefined ? target : keyword).trim()
     if (!kw) {
@@ -45,19 +83,28 @@ const Msou = () => {
     }
     setSearching(true)
     try {
-      const res = await searchMusic(kw, 30)
+      const res = await searchMusic(kw, 30, source)
       const list = Array.isArray(res?.data) ? normalizeSongs(res.data) : []
       setResults(list)
       setSearched(true)
       if (!list.length) {
         message.info('未找到相关音乐')
+      } else {
+        // 首选平台没有结果时，服务端会自动回退到其它平台检索，这里说明实际来源
+        const others = [...new Set(list.map(item => item.source).filter(item => item && item !== source))]
+        if (others.length) {
+          const labels = others
+            .map(item => (MUSIC_SOURCES.find(s => s.value === item) || {}).label || item)
+            .join('、')
+          message.info(`${sourceLabel}暂未返回结果，已为你展示${labels}的歌曲`)
+        }
       }
     } catch (error) {
       // 错误提示已由 request 拦截器统一处理
     } finally {
       setSearching(false)
     }
-  }, [keyword])
+  }, [keyword, source, sourceLabel])
 
   // 加载歌单
   const handleLoadPlaylist = useCallback(async () => {
@@ -68,7 +115,7 @@ const Msou = () => {
     }
     setPlaylistLoading(true)
     try {
-      const res = await getMusicPlaylist(id)
+      const res = await getMusicPlaylist(id, source)
       const list = Array.isArray(res?.data) ? normalizeSongs(res.data) : []
       setPlaylistSongs(list)
       if (!list.length) {
@@ -79,7 +126,7 @@ const Msou = () => {
     } finally {
       setPlaylistLoading(false)
     }
-  }, [playlistId])
+  }, [playlistId, source])
 
   // 播放列表中的某一首
   const handlePlay = useCallback((song, index, type) => {
@@ -103,18 +150,36 @@ const Msou = () => {
   }, [results, playlistSongs])
 
   // 下载歌曲（服务端代理转发，跨域同样可以正常下载）
-  const handleDownload = useCallback((song) => {
+  const handleDownload = useCallback(async (song) => {
     if (!song?.id) return
+    const songSource = song.source || source
+    let downloadId = song.id
+    let downloadSource = songSource
+    // 先确认存在可用音源：VIP / 付费曲目平台不会返回播放地址
+    try {
+      const res = await getMusicUrl(song.id, 320, songSource)
+      const urlVo = res?.data
+      if (!urlVo?.url) {
+        message.warning(urlVo?.message || '该歌曲暂无可用音源，无法下载')
+        return
+      }
+      // 后端跨平台回退时，需用回退后的歌曲 ID 与音源平台下载
+      downloadId = urlVo.songId || song.id
+      downloadSource = urlVo.source || songSource
+    } catch (error) {
+      // 错误提示已由 request 拦截器统一处理
+      return
+    }
     const fileName = song.artist ? `${song.name} - ${song.artist}` : song.name
     const link = document.createElement('a')
-    link.href = buildMusicDownloadUrl(song.id, fileName, 320)
+    link.href = buildMusicDownloadUrl(downloadId, fileName, 320, downloadSource)
     link.download = `${fileName}.mp3`
     link.rel = 'noopener'
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
     message.success(`已开始下载：${fileName}`)
-  }, [])
+  }, [source])
 
   // 播放器切歌回调
   const handleSongChange = useCallback((song) => {
@@ -129,9 +194,10 @@ const Msou = () => {
 
   const renderSongRow = (song, index, type) => {
     const active = currentSongId && song.id === currentSongId
+    const matched = MUSIC_SOURCES.find(item => item.value === song.source)
     return (
       <li
-        key={`${type}-${song.id}-${index}`}
+        key={`${type}-${song.source || 'netease'}-${song.id}-${index}`}
         className={`msou-song-item${active ? ' active' : ''}`}
       >
         <span className="msou-song-index">{index + 1}</span>
@@ -150,10 +216,14 @@ const Msou = () => {
           </span>
         )}
         <div className="msou-song-info">
-          <div className="msou-song-name" title={song.name}>{song.name}</div>
+          <div className="msou-song-name" title={song.name}>
+            {song.name}
+            {song.vip ? <span className="msou-song-vip" title="VIP / 付费曲目，播放时若原平台无版权将自动尝试其它平台的同名音源">VIP</span> : null}
+          </div>
           <div className="msou-song-meta">
             <span title={song.artist}>{song.artist || '未知歌手'}</span>
             {song.album ? <><i className="msou-dot" />{song.album}</> : null}
+            {matched ? <><i className="msou-dot" /><span className="msou-song-source">{matched.short}</span></> : null}
           </div>
         </div>
         <div className="msou-song-actions">
@@ -186,8 +256,21 @@ const Msou = () => {
           音乐搜索
         </h1>
         <p className="msou-hero-desc">
-          搜索网易云音乐歌曲，在线试听（波形可视化播放），并一键下载 mp3 音源。
+          支持网易云音乐 / 酷狗音乐 / QQ音乐，在线试听（波形可视化播放），并一键下载 mp3 音源。
         </p>
+        <div className="msou-source-switch">
+          {MUSIC_SOURCES.map(item => (
+            <button
+              key={item.value}
+              type="button"
+              className={`msou-source-btn${source === item.value ? ' active' : ''}`}
+              onClick={() => handleSourceChange(item.value)}
+              title={`切换到${item.label}`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
       </section>
 
       <div className="msou-layout">
@@ -205,7 +288,7 @@ const Msou = () => {
                 className="msou-search-input"
                 type="text"
                 value={keyword}
-                placeholder="输入歌名 / 歌手，例如：晴天"
+                placeholder={`在${sourceLabel}搜索歌名 / 歌手，例如：晴天`}
                 onChange={e => setKeyword(e.target.value)}
                 maxLength={50}
               />
@@ -236,6 +319,7 @@ const Msou = () => {
             <div className="msou-card-head">
               <h2 className="msou-card-title">
                 搜索结果
+                <span className="msou-count">{sourceShort}</span>
                 {results.length ? <span className="msou-count">{results.length}</span> : null}
               </h2>
               {results.length ? (
@@ -273,7 +357,7 @@ const Msou = () => {
                 className="msou-search-input"
                 type="text"
                 value={playlistId}
-                placeholder="输入网易云歌单ID"
+                placeholder={PLAYLIST_PLACEHOLDER[source] || '输入歌单ID'}
                 onChange={e => setPlaylistId(e.target.value)}
                 onKeyDown={e => {
                   if (e.key === 'Enter') {
@@ -329,7 +413,9 @@ const Msou = () => {
           <section className="msou-card msou-tips">
             <h2 className="msou-card-title">使用说明</h2>
             <ul>
-              <li>搜索结果来自网易云音乐公开接口，部分歌曲为 VIP 曲目，可能无法播放或下载。</li>
+              <li>支持网易云音乐、酷狗音乐、QQ音乐三个音源，可在页面顶部切换。</li>
+              <li>搜索结果来自各平台公开接口；若当前音源没有结果，会自动改用其它平台检索，歌曲右侧会标注真实来源。</li>
+              <li>带「VIP」标记的歌曲多为付费曲目：原平台无版权时会自动改用其它平台的同名音源，实在没有可用地址时点击播放或下载会给出明确提示。</li>
               <li>点击歌曲右侧「播放」，波形进度条支持点击 / 拖动跳转。</li>
               <li>点击「下载」会通过服务端代理获取 mp3 音源，文件名格式为「歌名 - 歌手」。</li>
               <li>下载的音频仅供个人学习试听，请勿用于商业用途。</li>

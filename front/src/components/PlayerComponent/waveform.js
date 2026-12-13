@@ -198,13 +198,16 @@ export function computeWaveform(samples, sampleRate, peakCount = WAVE_PEAK_COUNT
 /**
  * 获取用于波形分析的音频地址
  * 优先使用低码率版本（时长与高码率一致），减少额外流量
- * @param {{id?: string, url?: string}} song 当前歌曲
+ * @param {{id?: string, url?: string, source?: string}} song 当前歌曲
  * @returns {Promise<string>} 音频地址
  */
 export async function resolveAnalysisUrl(song) {
   if (song?.id) {
     try {
-      const response = await fetch(`/api/music/url/${song.id}?br=128`)
+      const source = song?.source || 'netease'
+      const response = await fetch(
+        `/api/music/url/${encodeURIComponent(song.id)}?br=128&source=${encodeURIComponent(source)}`
+      )
       if (response.ok) {
         const data = await response.json()
         const url = data?.data?.url
