@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { useSelector } from 'react-redux'
 import { getMomentList } from '../../api/moment'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faSpinner, faImage } from '@fortawesome/free-solid-svg-icons'
@@ -30,6 +31,17 @@ function MomentsPage({ pageContent }) {
   const [total, setTotal] = useState(0)
   const [imageLoading, setImageLoading] = useState({})
   const pageSize = 20
+
+  // 站点图标已转存OSS，自有资源直连加载，无需走图片代理
+  const ossDomain = useSelector(state => state.siteConfig?.data?.ossDomain)
+
+  const resolveIconSrc = icon => {
+    if (!icon) return ''
+    if (ossDomain && icon.startsWith(`https://${ossDomain}/`)) {
+      return icon
+    }
+    return `/api/image/proxy?url=${encodeURIComponent(icon)}`
+  }
 
   useEffect(() => {
     fetchMoments()
@@ -219,7 +231,7 @@ function MomentsPage({ pageContent }) {
                           {moment.icon && (
                             <img
                               className="site-icon"
-                              src={`/api/image/proxy?url=${encodeURIComponent(moment.icon)}`}
+                              src={resolveIconSrc(moment.icon)}
                               alt={moment.siteName || moment.author}
                               onError={(e) => e.target.style.display = 'none'}
                             />

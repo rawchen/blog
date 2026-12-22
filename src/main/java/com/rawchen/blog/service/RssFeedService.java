@@ -50,6 +50,14 @@ public interface RssFeedService {
     void updateStatus(Long id, Integer status);
 
     /**
+     * 重新解析站点图标（抓取站点首页HTML解析icon声明并转存OSS）并覆盖原图标
+     *
+     * @param id 订阅源ID
+     * @return 新的图标地址，解析失败时抛出业务异常
+     */
+    String refreshIcon(Long id);
+
+    /**
      * 导入OPML订阅列表
      */
     RssImportResultVO importOpml(String content);

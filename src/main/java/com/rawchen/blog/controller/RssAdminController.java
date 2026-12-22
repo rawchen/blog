@@ -103,6 +103,14 @@ public class RssAdminController {
         return R.ok();
     }
 
+    @ApiOperation("重新解析订阅源站点图标")
+    @PostMapping("/feed/{id}/icon")
+    @PreAuthorize("hasRole('ADMIN')")
+    @OperationLogAnnotation(type = OperationType.UPDATE, target = TargetType.RSS_FEED, description = "刷新RSS订阅源图标")
+    public R<String> refreshIcon(@PathVariable Long id) {
+        return R.ok(rssFeedService.refreshIcon(id));
+    }
+
     // ========== OPML导入 ==========
 
     @ApiOperation("导入OPML订阅列表（文件）")

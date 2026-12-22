@@ -2,6 +2,7 @@ package com.rawchen.blog.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.rawchen.blog.config.OssConfig;
 import com.rawchen.blog.dto.ConfigDTO;
 import com.rawchen.blog.entity.Config;
 import com.rawchen.blog.mapper.ConfigMapper;
@@ -28,6 +29,9 @@ public class ConfigServiceImpl extends ServiceImpl<ConfigMapper, Config> impleme
 
     @Autowired
     private ConfigMapper configMapper;
+
+    @Autowired
+    private OssConfig ossConfig;
 
     // 配置键常量（数据库存储用下划线格式）
     private static final String KEY_SITE_NAME = "site_name";
@@ -92,6 +96,7 @@ public class ConfigServiceImpl extends ServiceImpl<ConfigMapper, Config> impleme
         vo.setStatsUrl(getConfigByKey(KEY_STATS_URL));
         vo.setTrackingCode(getConfigByKey(KEY_TRACKING_CODE));
         vo.setOssEnabled(Boolean.parseBoolean(getConfigByKey(KEY_OSS_ENABLED, "true")));
+        vo.setOssDomain(ossConfig.getCustomDomain());
         vo.setOssStyleArticle(getConfigByKey(KEY_OSS_STYLE_ARTICLE));
         vo.setOssStyleCover(getConfigByKey(KEY_OSS_STYLE_COVER));
         vo.setOssStyleLogo(getConfigByKey(KEY_OSS_STYLE_LOGO));

@@ -130,6 +130,11 @@ public class SiteConfigVO implements Serializable {
     private Boolean ossEnabled;
 
     /**
+     * OSS自定义域名（站点自有资源直连用）
+     */
+    private String ossDomain;
+
+    /**
      * OSS文章图片处理样式
      */
     private String ossStyleArticle;

@@ -13,8 +13,10 @@ import com.rawchen.blog.mapper.RssFeedMapper;
 import com.rawchen.blog.mapper.RssItemMapper;
 import com.rawchen.blog.service.RssFeedService;
 import com.rawchen.blog.service.RssFetchService;
+import com.rawchen.blog.service.FaviconService;
 import com.rawchen.blog.util.OpmlImporter;
 import com.rawchen.blog.util.RssUtils;
+import com.rawchen.blog.util.UrlUtils;
 import com.rawchen.blog.vo.RssFeedVO;
 import com.rawchen.blog.vo.RssFeedCountVO;
 import com.rawchen.blog.vo.RssImportResultVO;
@@ -50,6 +52,9 @@ public class RssFeedServiceImpl implements RssFeedService {
 
     @Autowired
     private RssFetchService rssFetchService;
+
+    @Autowired
+    private FaviconService faviconService;
 
     @Autowired
     @Qualifier("taskJobExecutor")
@@ -112,6 +117,9 @@ public class RssFeedServiceImpl implements RssFeedService {
             RssFeed feed = new RssFeed();
             fillFeed(feed, dto, url, urlHash);
             rssFeedMapper.insert(feed);
+
+            // 新增时自动解析站点图标：抓取站点首页HTML解析<link rel="icon">并转存OSS
+            resolveAndSaveIcon(feed);
 
             // 异步抓取一次，自动补全标题/图标等信息
             triggerFetch(feed.getId());
@@ -211,6 +219,24 @@ public class RssFeedServiceImpl implements RssFeedService {
         }
         wrapper.set(RssFeed::getUpdateTime, LocalDateTime.now());
         rssFeedMapper.update(null, wrapper);
+    }
+
+    @Override
+    public String refreshIcon(Long id) {
+        RssFeed feed = rssFeedMapper.selectById(id);
+        if (feed == null) {
+            throw new BusinessException("订阅源不存在");
+        }
+        String siteUrl = resolveSiteUrl(feed);
+        if (siteUrl == null) {
+            throw new BusinessException("订阅源缺少站点地址，无法解析图标");
+        }
+        String icon = faviconService.resolveAndStore(siteUrl);
+        if (icon == null || icon.isEmpty()) {
+            throw new BusinessException("未能解析到站点图标，请确认站点首页可访问");
+        }
+        updateIcon(feed.getId(), icon);
+        return icon;
     }
 
     @Override
@@ -386,6 +412,53 @@ public class RssFeedServiceImpl implements RssFeedService {
         feed.setStatus(dto.getStatus() != null ? dto.getStatus() : 1);
         feed.setFetchInterval(dto.getFetchInterval() != null ? dto.getFetchInterval() : 30);
         feed.setErrorCount(0);
+    }
+
+    /**
+     * 新增订阅源时解析站点图标
+     * <p>
+     * 抓取站点首页HTML解析&lt;link rel="icon"&gt;声明并转存OSS，
+     * 用户手动填写图标地址时不做处理
+     */
+    private void resolveAndSaveIcon(RssFeed feed) {
+        if (feed.getIcon() != null && !feed.getIcon().trim().isEmpty()) {
+            return;
+        }
+        try {
+            String siteUrl = resolveSiteUrl(feed);
+            if (siteUrl == null) {
+                return;
+            }
+            String icon = faviconService.resolveAndStore(siteUrl);
+            if (icon == null || icon.isEmpty()) {
+                log.info("订阅源[{}]未解析到站点图标", feed.getUrl());
+                return;
+            }
+            feed.setIcon(icon);
+            updateIcon(feed.getId(), icon);
+        } catch (Exception e) {
+            log.warn("解析订阅源[{}]站点图标失败: {}", feed.getUrl(), e.getMessage());
+        }
+    }
+
+    /**
+     * 更新订阅源图标
+     */
+    private void updateIcon(Long feedId, String icon) {
+        rssFeedMapper.update(null, new LambdaUpdateWrapper<RssFeed>()
+                .eq(RssFeed::getId, feedId)
+                .set(RssFeed::getIcon, icon)
+                .set(RssFeed::getUpdateTime, LocalDateTime.now()));
+    }
+
+    /**
+     * 获取订阅源站点地址，未填写时从订阅地址推导站点首页
+     */
+    private String resolveSiteUrl(RssFeed feed) {
+        if (feed.getSiteUrl() != null && !feed.getSiteUrl().trim().isEmpty()) {
+            return feed.getSiteUrl().trim();
+        }
+        return UrlUtils.homeUrl(feed.getUrl());
     }
 
     /**

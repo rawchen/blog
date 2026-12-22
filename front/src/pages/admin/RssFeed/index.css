@@ -1,0 +1,173 @@
+/* ================= RSS 订阅管理：紧凑化布局 =================
+ * 目标：
+ * 1. 订阅地址独立成列，不与标题合并
+ * 2. 页面整体一屏展示完毕，页面本身不出现滚动条
+ * 3. 字号、行高与 /admin/friend 保持一致（默认尺寸）
+ * ========================================================== */
+
+.rss-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ---------- 顶部：统计 + 操作栏合并为一行 ---------- */
+.rss-page-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.rss-stat-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.rss-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.rss-stat b {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--text-primary);
+}
+
+.rss-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------- 表格区域：内容自适应，高度不超过可用空间 ---------- */
+.rss-table-wrap {
+  flex-shrink: 0;
+  min-height: 0;
+}
+
+/* ---------- 分页：紧跟列表末尾 ---------- */
+.rss-pagination {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding-top: 12px;
+}
+
+/* ---------- 表格：与友链列表保持一致的单元格留白 ---------- */
+/* 注：antd 表格内边距的样式选择器权重较高，此处需使用 !important 覆盖 */
+.rss-table .ant-table-tbody > tr > td {
+  padding: 8px 16px !important;
+}
+
+.rss-table .ant-table-thead > tr > th {
+  padding: 8px 16px !important;
+}
+
+/* 表格内容不足时不要出现空滚动条：
+ * 保留 scroll 布局（保证表头与表体列宽对齐），但滚动条默认隐藏，悬停时显示 */
+.rss-table .ant-table-body::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.rss-table .ant-table-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.rss-table .ant-table-body::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 4px;
+}
+
+.rss-table .ant-table-body:hover::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.2);
+}
+
+/* Firefox */
+.rss-table .ant-table-body {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.rss-table .ant-table-body:hover {
+  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+}
+
+/* ---------- 单元格内容 ---------- */
+.rss-title-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rss-feed-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+
+.rss-feed-icon-empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.04);
+  color: rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+}
+
+.rss-ellipsis {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rss-feed-title {
+  font-weight: 600;
+}
+
+.rss-feed-url {
+  color: var(--link-color);
+}
+
+/* 最后抓取：时间 + 提示信息两行展示 */
+.rss-fetch-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rss-fetch-time {
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.rss-fetch-msg {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -2,6 +2,7 @@ package com.rawchen.blog.controller;
 
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
+import com.rawchen.blog.util.UrlUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -46,7 +47,8 @@ public class ImageProxyController {
     private static final int MAX_REDIRECTS = 3;
 
     private static final Set<String> ALLOWED_TYPES = new HashSet<>(Arrays.asList(
-            "image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/svg+xml"
+            "image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/svg+xml",
+            "image/x-icon", "image/vnd.microsoft.icon", "image/ico"
     ));
 
     /**
@@ -88,7 +90,7 @@ public class ImageProxyController {
             }
 
             // 禁止代理到内网/回环地址，避免 SSRF
-            if (isInternalHost(imageUrl.getHost())) {
+            if (UrlUtils.isInternalHost(imageUrl.getHost())) {
                 log.warn("[ImageProxy] 拒绝代理内网地址: {}", imageUrl.getHost());
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
             }
@@ -149,7 +151,21 @@ public class ImageProxyController {
 
                 String contentType = connection.getContentType();
                 if (contentType == null || !ALLOWED_TYPES.stream().anyMatch(contentType::contains)) {
-                    contentType = "image/jpeg"; // 默认
+                    // 服务端未给出正确类型时，按扩展名兜底（图标多为.ico）
+                    String path = imageUrl.getPath() == null ? "" : imageUrl.getPath().toLowerCase();
+                    if (path.endsWith(".ico")) {
+                        contentType = "image/x-icon";
+                    } else if (path.endsWith(".svg")) {
+                        contentType = "image/svg+xml";
+                    } else if (path.endsWith(".png")) {
+                        contentType = "image/png";
+                    } else if (path.endsWith(".gif")) {
+                        contentType = "image/gif";
+                    } else if (path.endsWith(".webp")) {
+                        contentType = "image/webp";
+                    } else {
+                        contentType = "image/jpeg"; // 默认
+                    }
                 }
 
                 // 读取图片数据，读取过程中同样限制体积，防止 Content-Length 不可信
@@ -227,42 +243,6 @@ public class ImageProxyController {
             }
         }
         return false;
-    }
-
-    /**
-     * 判断 host 是否指向内网/回环地址，用于阻断 SSRF
-     */
-    private boolean isInternalHost(String host) {
-        if (!StringUtils.hasText(host)) {
-            return true;
-        }
-        String h = host.toLowerCase().trim();
-        if (h.startsWith("[") && h.endsWith("]")) {
-            h = h.substring(1, h.length() - 1);
-        }
-        if ("localhost".equals(h) || "::1".equals(h) || "0:0:0:0:0:0:0:1".equals(h)) {
-            return true;
-        }
-        // IPv6 唯一本地地址 fc00::/7 与链路本地地址 fe80::/10
-        if (h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80:")) {
-            return true;
-        }
-        if (!h.matches("\\d{1,3}(\\.\\d{1,3}){3}")) {
-            return false;
-        }
-        String[] parts = h.split("\\.");
-        int first = Integer.parseInt(parts[0]);
-        int second = Integer.parseInt(parts[1]);
-        if (first == 0 || first == 10 || first == 127) {
-            return true;
-        }
-        if (first == 192 && second == 168) {
-            return true;
-        }
-        if (first == 172 && second >= 16 && second <= 31) {
-            return true;
-        }
-        return first == 169 && second == 254;
     }
 
     /**

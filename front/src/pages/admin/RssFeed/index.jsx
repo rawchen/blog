@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Table, Button, Modal, Form, Input, Select, message, Tag, Popconfirm, Space, Tooltip, Upload, Drawer, Badge, Statistic, Row, Col, Switch, Typography, Empty } from 'antd'
-import { PlusOutlined, SearchOutlined, ReloadOutlined, ImportOutlined, SyncOutlined, DeleteOutlined, EditOutlined, LinkOutlined, FileTextOutlined } from '@ant-design/icons'
+import { Table, Button, Modal, Form, Input, Select, message, Tag, Popconfirm, Space, Tooltip, Upload, Drawer, Badge, Pagination, Switch, Typography, Empty } from 'antd'
+import { PlusOutlined, SearchOutlined, ReloadOutlined, ImportOutlined, SyncOutlined, DeleteOutlined, EditOutlined, LinkOutlined, FileTextOutlined, PictureOutlined } from '@ant-design/icons'
 import {
   getRssFeedPage,
   saveRssFeed,
@@ -8,6 +8,7 @@ import {
   updateRssFeedStatus,
   refreshRssFeed,
   refreshAllRssFeed,
+  refreshRssFeedIcon,
   importRssOpmlFile,
   importRssOpmlText,
   getRssItemPage,
@@ -15,6 +16,7 @@ import {
   getRssStat,
   getRssCategoryList
 } from '../../../api/rss'
+import './index.css'
 
 const { TextArea } = Input
 const { Paragraph, Text } = Typography
@@ -44,6 +46,61 @@ function RssFeed() {
 
   const [refreshingId, setRefreshingId] = useState(null)
   const [globalRefreshing, setGlobalRefreshing] = useState(false)
+  const [iconRefreshingId, setIconRefreshingId] = useState(null)
+
+  // 页面高度自适应：保证表格整体在一屏内展示，页面本身不出现滚动条
+  const pageRef = useRef(null)
+  const headRef = useRef(null)
+  const tableWrapRef = useRef(null)
+  const pagerRef = useRef(null)
+  const [bodyHeight, setBodyHeight] = useState(360)
+
+  useEffect(() => {
+    const page = pageRef.current
+    const parent = page && page.parentElement
+    if (!parent) return undefined
+
+    const outerHeight = el => {
+      if (!el) return 0
+      const cs = window.getComputedStyle(el)
+      return (
+        el.getBoundingClientRect().height +
+        (parseFloat(cs.marginTop) || 0) +
+        (parseFloat(cs.marginBottom) || 0)
+      )
+    }
+
+    const compute = () => {
+      const cs = window.getComputedStyle(parent)
+      const avail =
+        parent.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0)
+      const wrap = tableWrapRef.current
+      const headerEl =
+        (wrap && wrap.querySelector('.ant-table-header')) ||
+        (wrap && wrap.querySelector('.ant-table-thead'))
+      const next = Math.max(
+        120,
+        Math.floor(
+          avail -
+            outerHeight(headRef.current) -
+            outerHeight(pagerRef.current) -
+            (headerEl ? headerEl.offsetHeight : 0) -
+            4
+        )
+      )
+      setBodyHeight(prev => (prev === next ? prev : next))
+    }
+
+    compute()
+    const ro = new ResizeObserver(compute)
+    ro.observe(parent)
+    if (headRef.current) ro.observe(headRef.current)
+    window.addEventListener('resize', compute)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', compute)
+    }
+  }, [])
 
   useEffect(() => {
     fetchList()
@@ -58,17 +115,35 @@ function RssFeed() {
       if (kw) params.keyword = kw
       if (status !== undefined && status !== null) params.status = status
       const res = await getRssFeedPage(params)
-      setDataSource(res.data?.records || [])
+      let records = res.data?.records || []
+      let total = res.data?.total || 0
+      // 当前页已越界（例如末页数据被删除）时，自动回退到最后一页
+      if (!records.length && page > 1 && total > 0) {
+        const lastPage = Math.max(1, Math.ceil(total / size))
+        if (lastPage < page) {
+          const retry = await getRssFeedPage({ ...params, current: lastPage })
+          records = retry.data?.records || []
+          total = retry.data?.total || total
+          setDataSource(records)
+          setPagination(prev => ({ ...prev, current: lastPage, pageSize: size, total }))
+          return
+        }
+      }
+      setDataSource(records)
       setPagination(prev => ({
         ...prev,
         current: page,
         pageSize: size,
-        total: res.data?.total || 0
+        total
       }))
     } finally {
       setLoading(false)
     }
   }
+
+  // 刷新当前页列表：保持页码、每页条数、关键字与状态筛选不变
+  const reloadCurrentPage = () =>
+    fetchList(pagination.current, pagination.pageSize, keyword, statusFilter)
 
   const fetchStat = async () => {
     try {
@@ -104,8 +179,8 @@ function RssFeed() {
     fetchList(1, pagination.pageSize, keyword, value)
   }
 
-  const handleTableChange = page => {
-    fetchList(page.current, page.pageSize, keyword, statusFilter)
+  const handlePaginationChange = (page, size) => {
+    fetchList(page, size, keyword, statusFilter)
   }
 
   const handleAdd = () => {
@@ -142,29 +217,29 @@ function RssFeed() {
       payload.status = payload.status === true || payload.status === 1 ? 1 : 0
     }
     await saveRssFeed(payload)
-    message.success(editingId ? '更新成功' : '新增成功，正在自动抓取一次')
+    message.success(editingId ? '更新成功' : '新增成功，已自动解析站点图标并转存OSS')
     setModalVisible(false)
     form.resetFields()
-    fetchList()
+    reloadCurrentPage()
     fetchStat()
     // 延迟刷新统计，等待异步抓取完成
     setTimeout(() => {
       fetchStat()
-      fetchList(pagination.current, pagination.pageSize, keyword, statusFilter)
+      reloadCurrentPage()
     }, 5000)
   }
 
   const handleDelete = async id => {
     await deleteRssFeed(id)
     message.success('删除成功')
-    fetchList()
+    reloadCurrentPage()
     fetchStat()
   }
 
   const handleToggleStatus = async (record, checked) => {
     await updateRssFeedStatus(record.id, checked ? 1 : 0)
     message.success(checked ? '已启用' : '已停用')
-    fetchList()
+    reloadCurrentPage()
   }
 
   const handleRefreshOne = async record => {
@@ -174,10 +249,21 @@ function RssFeed() {
       if (res.data?.message) {
         message.success(res.data.message)
       }
-      fetchList()
+      reloadCurrentPage()
       fetchStat()
     } finally {
       setRefreshingId(null)
+    }
+  }
+
+  const handleRefreshIcon = async record => {
+    setIconRefreshingId(record.id)
+    try {
+      const res = await refreshRssFeedIcon(record.id)
+      message.success('图标已重新解析并存储到OSS')
+      reloadCurrentPage()
+    } finally {
+      setIconRefreshingId(null)
     }
   }
 
@@ -187,7 +273,7 @@ function RssFeed() {
       await refreshAllRssFeed()
       message.success('刷新任务已提交，稍后自动同步到朋友圈')
       setTimeout(() => {
-        fetchList()
+        reloadCurrentPage()
         fetchStat()
       }, 8000)
     } finally {
@@ -257,25 +343,73 @@ function RssFeed() {
       title: '订阅源',
       dataIndex: 'title',
       key: 'title',
+      width: 200,
       render: (text, record) => (
-        <Space direction="vertical" size={0}>
-          <Space size={6}>
-            {record.icon && <img src={record.icon} alt="" style={{ width: 16, height: 16, borderRadius: 3 }} onError={e => { e.target.style.visibility = 'hidden' }} />}
-            <Text strong>{text || record.url}</Text>
-          </Space>
-          <Tooltip title={record.url}>
-            <Text type="secondary" style={{ fontSize: 12 }} ellipsis>
-              {record.url}
-            </Text>
+        <div className="rss-title-cell">
+          {record.icon ? (
+            <img
+              src={record.icon}
+              alt=""
+              className="rss-feed-icon"
+              onError={e => { e.target.style.visibility = 'hidden' }}
+            />
+          ) : (
+            <span className="rss-feed-icon rss-feed-icon-empty">
+              <PictureOutlined />
+            </span>
+          )}
+          <Tooltip title={text || record.url}>
+            <span className="rss-ellipsis rss-feed-title">{text || record.url}</span>
           </Tooltip>
-        </Space>
+        </div>
       )
+    },
+    {
+      title: '订阅地址',
+      dataIndex: 'url',
+      key: 'url',
+      width: 320,
+      render: text => (
+        <Tooltip title={text}>
+          <a
+            className="rss-ellipsis rss-feed-url"
+            href={text}
+            target="_blank"
+            rel="noreferrer"
+            onClick={e => e.stopPropagation()}
+          >
+            {text}
+          </a>
+        </Tooltip>
+      )
+    },
+    {
+      title: '站点首页',
+      dataIndex: 'siteUrl',
+      key: 'siteUrl',
+      width: 220,
+      render: text =>
+        text ? (
+          <Tooltip title={text}>
+            <a
+              className="rss-ellipsis rss-feed-url"
+              href={text}
+              target="_blank"
+              rel="noreferrer"
+              onClick={e => e.stopPropagation()}
+            >
+              {text}
+            </a>
+          </Tooltip>
+        ) : (
+          '-'
+        )
     },
     {
       title: '分组',
       dataIndex: 'category',
       key: 'category',
-      width: 110,
+      width: 100,
       render: text => (text ? <Tag color="blue">{text}</Tag> : '-')
     },
     {
@@ -289,13 +423,13 @@ function RssFeed() {
       title: '状态',
       dataIndex: 'status',
       key: 'status',
-      width: 90,
+      width: 120,
       render: (text, record) => (
-        <Space direction="vertical" size={2}>
-          <Switch size="small" checked={text === 1} onChange={checked => handleToggleStatus(record, checked)} />
+        <Space size={8}>
+          <Switch checked={text === 1} onChange={checked => handleToggleStatus(record, checked)} />
           {record.errorCount > 0 && (
             <Tooltip title={`连续失败 ${record.errorCount} 次：${record.lastFetchMessage || ''}`}>
-              <Badge status="error" text={<Text type="danger" style={{ fontSize: 12 }}>失败</Text>} />
+              <Badge status="error" text={<Text type="danger">失败</Text>} />
             </Tooltip>
           )}
         </Space>
@@ -305,42 +439,48 @@ function RssFeed() {
       title: '最后抓取',
       dataIndex: 'lastFetchTime',
       key: 'lastFetchTime',
-      width: 170,
+      width: 200,
       render: (text, record) => (
-        <Space direction="vertical" size={0}>
-          <Text style={{ fontSize: 12 }}>{text ? new Date(text).toLocaleString() : '未抓取'}</Text>
+        <div className="rss-fetch-cell">
+          <span className="rss-fetch-time">
+            {text ? new Date(text).toLocaleString() : '未抓取'}
+          </span>
           {record.lastFetchMessage && (
             <Tooltip title={record.lastFetchMessage}>
-              <Text type="secondary" style={{ fontSize: 12 }} ellipsis>
-                {record.lastFetchMessage}
-              </Text>
+              <span className="rss-fetch-msg">{record.lastFetchMessage}</span>
             </Tooltip>
           )}
-        </Space>
+        </div>
       )
     },
     {
       title: '操作',
       key: 'action',
-      width: 210,
+      width: 200,
       render: (_, record) => (
-        <Space size={4}>
+        <Space size={8}>
           <Tooltip title="查看条目">
-            <Button size="small" icon={<FileTextOutlined />} onClick={() => handleOpenItems(record)} />
+            <Button icon={<FileTextOutlined />} onClick={() => handleOpenItems(record)} />
           </Tooltip>
           <Tooltip title="立即抓取">
             <Button
-              size="small"
               icon={<SyncOutlined spin={refreshingId === record.id} />}
               loading={refreshingId === record.id}
               onClick={() => handleRefreshOne(record)}
             />
           </Tooltip>
+          <Tooltip title="重新解析站点图标">
+            <Button
+              icon={<PictureOutlined spin={iconRefreshingId === record.id} />}
+              loading={iconRefreshingId === record.id}
+              onClick={() => handleRefreshIcon(record)}
+            />
+          </Tooltip>
           <Tooltip title="编辑">
-            <Button size="small" icon={<EditOutlined />} onClick={() => handleEdit(record)} />
+            <Button icon={<EditOutlined />} onClick={() => handleEdit(record)} />
           </Tooltip>
           <Popconfirm title="删除订阅源及其全部条目？" onConfirm={() => handleDelete(record.id)} okText="确认" cancelText="取消">
-            <Button size="small" danger icon={<DeleteOutlined />} />
+            <Button danger icon={<DeleteOutlined />} />
           </Popconfirm>
         </Space>
       )
@@ -383,65 +523,81 @@ function RssFeed() {
   ]
 
   return (
-    <div>
-      <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col span={6}>
-          <Statistic title="订阅源总数" value={stat.feedCount || 0} />
-        </Col>
-        <Col span={6}>
-          <Statistic title="启用中" value={stat.enabledFeedCount || 0} valueStyle={{ color: '#3f8600' }} />
-        </Col>
-        <Col span={6}>
-          <Statistic title="条目总数" value={stat.itemCount || 0} />
-        </Col>
-        <Col span={6}>
-          <Statistic title="今日新增" value={stat.todayItemCount || 0} valueStyle={{ color: '#cf1322' }} />
-        </Col>
-      </Row>
+    <div className="rss-page" ref={pageRef}>
+      <div className="rss-page-head" ref={headRef}>
+        <div className="rss-stat-bar">
+          <span className="rss-stat">
+            <span className="rss-stat-label">订阅源</span>
+            <b>{stat.feedCount || 0}</b>
+          </span>
+          <span className="rss-stat">
+            <span className="rss-stat-label">启用中</span>
+            <b style={{ color: '#3f8600' }}>{stat.enabledFeedCount || 0}</b>
+          </span>
+          <span className="rss-stat">
+            <span className="rss-stat-label">条目总数</span>
+            <b>{stat.itemCount || 0}</b>
+          </span>
+          <span className="rss-stat">
+            <span className="rss-stat-label">今日新增</span>
+            <b style={{ color: '#cf1322' }}>{stat.todayItemCount || 0}</b>
+          </span>
+        </div>
 
-      <Space style={{ marginBottom: 16 }} wrap>
-        <Input
-          prefix={<SearchOutlined />}
-          placeholder="搜索标题或地址"
-          allowClear
-          onChange={handleKeywordChange}
-          style={{ width: 240 }}
-        />
-        <Select
-          allowClear
-          placeholder="全部状态"
-          style={{ width: 120 }}
-          value={statusFilter}
-          onChange={handleStatusChange}
-          options={[
-            { value: 1, label: '启用中' },
-            { value: 0, label: '已停用' }
-          ]}
-        />
-        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
-          新增订阅源
-        </Button>
-        <Button icon={<ImportOutlined />} onClick={() => setImportVisible(true)}>
-          导入 OPML
-        </Button>
-        <Button icon={<ReloadOutlined />} loading={globalRefreshing} onClick={handleRefreshAll}>
-          全部刷新
-        </Button>
-      </Space>
+        <div className="rss-toolbar">
+          <Input
+            prefix={<SearchOutlined />}
+            placeholder="搜索标题或地址"
+            allowClear
+            onChange={handleKeywordChange}
+            style={{ width: 240 }}
+          />
+          <Select
+            allowClear
+            placeholder="全部状态"
+            style={{ width: 130 }}
+            value={statusFilter}
+            onChange={handleStatusChange}
+            options={[
+              { value: 1, label: '启用中' },
+              { value: 0, label: '已停用' }
+            ]}
+          />
+          <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
+            新增订阅源
+          </Button>
+          <Button icon={<ImportOutlined />} onClick={() => setImportVisible(true)}>
+            导入 OPML
+          </Button>
+          <Button icon={<ReloadOutlined />} loading={globalRefreshing} onClick={handleRefreshAll}>
+            全部刷新
+          </Button>
+        </div>
+      </div>
 
-      <Table
-        rowKey="id"
-        columns={columns}
-        dataSource={dataSource}
-        loading={loading}
-        pagination={{
-          ...pagination,
-          showSizeChanger: true,
-          showTotal: total => `共 ${total} 个订阅源`
-        }}
-        onChange={handleTableChange}
-        scroll={{ x: 900 }}
-      />
+      <div className="rss-table-wrap" ref={tableWrapRef}>
+        <Table
+          className="rss-table"
+          rowKey="id"
+          columns={columns}
+          dataSource={dataSource}
+          loading={loading}
+          pagination={false}
+          scroll={{ x: 1380, y: bodyHeight }}
+        />
+
+        <div className="rss-pagination" ref={pagerRef}>
+          <Pagination
+            current={pagination.current}
+            pageSize={pagination.pageSize}
+            total={pagination.total}
+            showSizeChanger
+            pageSizeOptions={['10', '20', '50', '100']}
+            showTotal={total => `共 ${total} 个订阅源`}
+            onChange={handlePaginationChange}
+          />
+        </div>
+      </div>
 
       <Modal
         title={editingId ? '编辑订阅源' : '新增订阅源'}
@@ -479,7 +635,7 @@ function RssFeed() {
             <Input placeholder="https://example.com" />
           </Form.Item>
           <Form.Item name="icon" label="图标地址">
-            <Input placeholder="留空则自动使用 favicon.ico" />
+            <Input placeholder="留空则自动抓取站点首页图标（解析 link rel=icon）并存至 OSS" />
           </Form.Item>
           <Form.Item name="fetchInterval" label="刷新间隔（分钟）">
             <Input type="number" min={1} />

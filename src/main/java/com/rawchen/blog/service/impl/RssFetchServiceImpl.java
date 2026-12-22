@@ -7,6 +7,7 @@ import com.rawchen.blog.entity.RssFeed;
 import com.rawchen.blog.entity.RssItem;
 import com.rawchen.blog.mapper.RssFeedMapper;
 import com.rawchen.blog.mapper.RssItemMapper;
+import com.rawchen.blog.service.FaviconService;
 import com.rawchen.blog.service.MomentService;
 import com.rawchen.blog.service.RssFetchService;
 import com.rawchen.blog.service.RssItemService;
@@ -102,6 +103,9 @@ public class RssFetchServiceImpl implements RssFetchService {
 
     @Autowired
     private MomentService momentService;
+
+    @Autowired
+    private FaviconService faviconService;
 
     @Autowired
     private RestTemplate restTemplate;
@@ -523,9 +527,28 @@ public class RssFetchServiceImpl implements RssFetchService {
     }
 
     /**
-     * 解析站点图标（必须是绝对URL，前台走图片代理）
+     * 解析站点图标
+     * <p>
+     * 优先抓取站点首页HTML解析&lt;link rel="icon"&gt;声明并转存OSS，
+     * 拿不到时回退到RSS自带的图片地址；不再拼接固定路径 /favicon.ico
+     *
+     * @return 图标绝对地址（OSS地址），解析失败时返回null
      */
     private String resolveIcon(SyndFeed syndFeed, RssFeed feed) {
+        String siteUrl = syndFeed.getLink();
+        if (siteUrl == null || siteUrl.trim().isEmpty()) {
+            siteUrl = feed.getSiteUrl();
+        }
+        if (siteUrl != null && !siteUrl.trim().isEmpty()) {
+            try {
+                String icon = faviconService.resolveAndStore(siteUrl);
+                if (icon != null && !icon.isEmpty()) {
+                    return icon;
+                }
+            } catch (Exception e) {
+                log.warn("解析站点图标失败[{}]: {}", siteUrl, e.getMessage());
+            }
+        }
         try {
             if (syndFeed.getImage() != null && syndFeed.getImage().getUrl() != null) {
                 return syndFeed.getImage().getUrl();
@@ -533,18 +556,7 @@ public class RssFetchServiceImpl implements RssFetchService {
         } catch (Exception ignore) {
             // 忽略
         }
-        String siteUrl = syndFeed.getLink();
-        if (siteUrl == null || siteUrl.trim().isEmpty()) {
-            siteUrl = feed.getSiteUrl();
-        }
-        if (siteUrl == null || siteUrl.trim().isEmpty()) {
-            return null;
-        }
-        String base = siteUrl.trim();
-        if (base.endsWith("/")) {
-            base = base.substring(0, base.length() - 1);
-        }
-        return base + "/favicon.ico";
+        return null;
     }
 
     /**

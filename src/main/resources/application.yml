@@ -76,3 +76,10 @@ logging:
 # IP数据库路径
 ip2region:
   xdb: file:./data/ip2region_v4.xdb
+
+# RSS站点图标配置
+blog:
+  rss:
+    favicon:
+      # 新增订阅源时是否自动抓取站点首页HTML解析<link rel="icon">并转存OSS
+      enabled: true

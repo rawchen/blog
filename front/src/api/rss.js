@@ -12,7 +12,8 @@ export function getRssFeedDetail(id) {
 
 // 新增或更新订阅源
 export function saveRssFeed(data) {
-  return request({ url: '/rss/admin/feed', method: 'post', data })
+  // 新增时会同步抓取站点首页解析图标并转存OSS，耗时较长，放宽超时
+  return request({ url: '/rss/admin/feed', method: 'post', data, timeout: 60000 })
 }
 
 // 删除订阅源
@@ -33,6 +34,11 @@ export function refreshRssFeed(id) {
 // 立即刷新全部订阅源
 export function refreshAllRssFeed() {
   return request({ url: '/rss/admin/refresh', method: 'post' })
+}
+
+// 重新解析订阅源站点图标
+export function refreshRssFeedIcon(id) {
+  return request({ url: `/rss/admin/feed/${id}/icon`, method: 'post', timeout: 60000 })
 }
 
 // 导入OPML订阅列表（文件）
