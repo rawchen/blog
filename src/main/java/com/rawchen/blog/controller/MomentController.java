@@ -10,6 +10,7 @@ import com.rawchen.blog.entity.Moment;
 import com.rawchen.blog.enums.OperationType;
 import com.rawchen.blog.enums.TargetType;
 import com.rawchen.blog.service.MomentService;
+import com.rawchen.blog.service.RssFeedService;
 import com.rawchen.blog.vo.MomentVO;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
@@ -31,6 +32,9 @@ public class MomentController {
 
     @Autowired
     private MomentService momentService;
+
+    @Autowired
+    private RssFeedService rssFeedService;
 
     @ApiOperation("获取朋友圈列表（前台）")
     @GetMapping("/list")
@@ -57,11 +61,11 @@ public class MomentController {
         return R.ok(momentService.addMoment(dto));
     }
 
-    @ApiOperation("从RSS订阅拉取")
+    @ApiOperation("刷新RSS订阅并同步到朋友圈")
     @PostMapping("/admin/fetch")
     @PreAuthorize("hasRole('ADMIN')")
-    public R<Void> fetchFromRss(@RequestParam String rssUrl) {
-        momentService.fetchFromRss(rssUrl);
+    public R<Void> fetchFromRss() {
+        rssFeedService.refreshAllAsync();
         return R.ok();
     }
 

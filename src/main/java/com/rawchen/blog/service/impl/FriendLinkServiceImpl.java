@@ -4,12 +4,14 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.rawchen.blog.dto.FriendLinkDTO;
+import com.rawchen.blog.dto.RssFeedDTO;
 import com.rawchen.blog.entity.FriendLink;
 import com.rawchen.blog.exception.BusinessException;
 import com.rawchen.blog.mapper.FriendLinkMapper;
 import com.rawchen.blog.service.ConfigService;
 import com.rawchen.blog.service.FriendLinkService;
 import com.rawchen.blog.service.MailService;
+import com.rawchen.blog.service.RssFeedService;
 import com.rawchen.blog.vo.FriendLinkVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -36,6 +38,9 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, FriendL
 
     @Autowired
     private ConfigService configService;
+
+    @Autowired
+    private RssFeedService rssFeedService;
 
     @Override
     public List<FriendLinkVO> getFriendLinkList() {
@@ -94,6 +99,11 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, FriendL
         friendLinkMapper.insert(friendLink);
         log.info("添加友链成功: {}", friendLink.getSiteName());
 
+        // 状态为正常时，若填写了Feed订阅源则直接接入RSS
+        if (friendLink.getStatus() != null && friendLink.getStatus() == 1) {
+            subscribeRssFeed(friendLink);
+        }
+
         return friendLink.getId();
     }
 
@@ -133,9 +143,19 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, FriendL
             throw new BusinessException("友链不存在");
         }
 
+        String oldRssUrl = friendLink.getRssUrl();
+
         BeanUtils.copyProperties(dto, friendLink);
         friendLinkMapper.updateById(friendLink);
         log.info("更新友链成功: {}", friendLink.getSiteName());
+
+        // Feed订阅源地址变更或尚未接入时，自动接入RSS
+        String newRssUrl = friendLink.getRssUrl();
+        boolean rssChanged = newRssUrl != null && !newRssUrl.trim().isEmpty()
+                && !newRssUrl.trim().equalsIgnoreCase(oldRssUrl == null ? "" : oldRssUrl.trim());
+        if (rssChanged || (newRssUrl != null && !newRssUrl.trim().isEmpty() && friendLink.getRssFeedId() == null)) {
+            subscribeRssFeed(friendLink);
+        }
     }
 
     @Override
@@ -170,6 +190,9 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, FriendL
 
             // 审核通过时，若开启邮件通知且申请者填写了邮箱，则发送通知邮件
             if (status == 1) {
+                // 审核通过后，若填写了Feed订阅源地址，则自动接入RSS订阅源
+                subscribeRssFeed(friendLink);
+
                 try {
                     String mailEnabled = configService.getConfigByKey("mail_enabled", "false");
                     if (("true".equalsIgnoreCase(mailEnabled) || "1".equals(mailEnabled))
@@ -191,5 +214,37 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, FriendL
         FriendLinkVO vo = new FriendLinkVO();
         BeanUtils.copyProperties(friendLink, vo);
         return vo;
+    }
+
+    /**
+     * 将友链申请的Feed订阅源地址接入RSS订阅源（幂等，重复调用不会重复创建）
+     *
+     * @param friendLink 友链信息
+     */
+    private void subscribeRssFeed(FriendLink friendLink) {
+        String rssUrl = friendLink.getRssUrl();
+        if (rssUrl == null || rssUrl.trim().isEmpty()) {
+            return;
+        }
+
+        try {
+            RssFeedDTO dto = new RssFeedDTO();
+            dto.setUrl(rssUrl.trim());
+            dto.setTitle(friendLink.getSiteName());
+            dto.setSiteUrl(friendLink.getSiteUrl());
+            dto.setIcon(friendLink.getLogo());
+            dto.setDescription(friendLink.getDescription());
+            dto.setCategory("友链");
+            dto.setStatus(1);
+            dto.setFetchInterval(30);
+
+            Long feedId = rssFeedService.createFeedIfAbsent(dto);
+            friendLink.setRssFeedId(feedId);
+            friendLinkMapper.updateById(friendLink);
+            log.info("友链[{}]已接入RSS订阅源, feedId={}", friendLink.getId(), feedId);
+        } catch (Exception e) {
+            // RSS 接入失败不影响友链本身的审核结果
+            log.error("友链[{}]接入RSS订阅源失败: {}", friendLink.getId(), e.getMessage());
+        }
     }
 }

@@ -30,8 +30,3 @@ export function deleteMoment(id) {
 export function batchDeleteMoments(ids) {
   return request({ url: '/moment/admin/batch-delete', method: 'post', data: { ids } })
 }
-
-// 从RSS订阅拉取
-export function fetchFromRss(url) {
-  return request({ url: '/moment/admin/fetch-rss', method: 'post', data: { url } })
-}

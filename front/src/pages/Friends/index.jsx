@@ -256,6 +256,7 @@ function FriendsPage({ pageContent }) {
         siteUrl: values.siteUrl,
         logo: logoUrl,
         description: form.getFieldValue('description'),
+        rssUrl: values.rssUrl ? values.rssUrl.trim() : undefined,
         captchaSessionId: captchaSessionId,
         captchaAnswer: Number(values.captchaAnswer)
       })
@@ -389,6 +390,8 @@ function FriendsPage({ pageContent }) {
           2. 网站能正常访问
           <br />
           3. 网站有一定的原创内容
+          <br />
+          4. 可选填 RSS/Atom 订阅源地址，审核通过后将自动接入本站 RSS 订阅
         </p>
         <button className="apply-btn" type="button" onClick={handleApply}>
           发送申请
@@ -573,6 +576,25 @@ function FriendsPage({ pageContent }) {
             name="description"
           >
             <Input.TextArea rows={2} placeholder="网站简介（选填）" maxLength={200} />
+          </Form.Item>
+          <Form.Item
+            label="Feed订阅源"
+            name="rssUrl"
+            rules={[
+              {
+                validator: (_, value) => {
+                  if (!value) {
+                    return Promise.resolve()
+                  }
+                  if (!/^https?:\/\/.+/i.test(value.trim())) {
+                    return Promise.reject(new Error('请输入有效的 Feed 订阅源地址'))
+                  }
+                  return Promise.resolve()
+                }
+              }
+            ]}
+          >
+            <Input placeholder="https://example.com/feed.xml（选填，审核通过后自动接入RSS订阅）" maxLength={1024} />
           </Form.Item>
           <Form.Item
             label="人机验证"

@@ -73,14 +73,6 @@ public class MomentServiceImpl extends ServiceImpl<MomentMapper, Moment> impleme
     }
 
     @Override
-    public void fetchFromRss(String rssUrl) {
-        // RSS订阅拉取功能，可以后续实现
-        // 这里需要引入RSS解析库
-        log.info("从RSS订阅拉取: {}", rssUrl);
-        throw new BusinessException("RSS订阅功能暂未实现");
-    }
-
-    @Override
     public void deleteMoment(Long id) {
         momentMapper.deleteById(id);
         log.info("删除动态成功: {}", id);

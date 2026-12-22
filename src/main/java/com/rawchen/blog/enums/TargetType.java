@@ -58,6 +58,11 @@ public enum TargetType {
     CONFIG("配置"),
 
     /**
+     * RSS订阅源
+     */
+    RSS_FEED("RSS订阅源"),
+
+    /**
      * 其他
      */
     OTHER("其他");

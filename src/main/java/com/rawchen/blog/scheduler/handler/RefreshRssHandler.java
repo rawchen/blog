@@ -146,7 +146,7 @@ public class RefreshRssHandler implements JobHandler {
 
     @Override
     public String getDescription() {
-        return "刷新RSS订阅";
+        return "刷新RSS订阅(旧版FreshRSS·已废弃)";
     }
 
     @Override

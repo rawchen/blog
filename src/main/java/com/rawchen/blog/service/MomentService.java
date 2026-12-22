@@ -32,11 +32,6 @@ public interface MomentService extends IService<Moment> {
     Long addMoment(MomentDTO dto);
 
     /**
-     * 从RSS订阅拉取
-     */
-    void fetchFromRss(String rssUrl);
-
-    /**
      * 删除动态
      */
     void deleteMoment(Long id);

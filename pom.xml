@@ -28,6 +28,10 @@
         <hutool.version>5.8.18</hutool.version>
         <!-- ip2region IP地址解析 -->
         <ip2region.version>3.3.6</ip2region.version>
+        <!-- RSS 解析库 -->
+        <rome.version>2.1.0</rome.version>
+        <!-- HTTP 连接池客户端 -->
+        <httpclient.version>4.5.14</httpclient.version>
     </properties>
 
     <dependencies>
@@ -150,6 +154,20 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-quartz</artifactId>
+        </dependency>
+
+        <!-- RSS 解析（RSS2.0 / Atom / RDF） -->
+        <dependency>
+            <groupId>com.rometools</groupId>
+            <artifactId>rome</artifactId>
+            <version>${rome.version}</version>
+        </dependency>
+
+        <!-- HTTP 连接池客户端 -->
+        <dependency>
+            <groupId>org.apache.httpcomponents</groupId>
+            <artifactId>httpclient</artifactId>
+            <version>${httpclient.version}</version>
         </dependency>
 
         <!-- Aliyun OSS SDK -->

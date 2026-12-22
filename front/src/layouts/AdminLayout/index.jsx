@@ -23,7 +23,8 @@ import {
   GlobalOutlined,
   HomeOutlined,
   ClockCircleOutlined,
-  LockOutlined
+  LockOutlined,
+  NotificationOutlined
 } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useSelector, useDispatch } from 'react-redux'
@@ -71,6 +72,7 @@ function AdminLayout() {
     { key: '/admin/tag', icon: <TagsOutlined />, label: '标签管理' },
     { key: '/admin/comment', icon: <CommentOutlined />, label: '评论管理' },
     { key: '/admin/friend', icon: <LinkOutlined />, label: '友链管理' },
+    { key: '/admin/rss', icon: <NotificationOutlined />, label: 'RSS订阅' },
     { key: '/admin/schedule', icon: <ClockCircleOutlined />, label: '任务管理' },
     { key: '/admin/user', icon: <UserOutlined />, label: '用户管理' },
     {

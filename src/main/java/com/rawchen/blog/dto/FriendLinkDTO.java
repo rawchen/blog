@@ -4,6 +4,7 @@ import lombok.Data;
 
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.Pattern;
+import javax.validation.constraints.Size;
 import java.io.Serializable;
 
 /**
@@ -43,6 +44,13 @@ public class FriendLinkDTO implements Serializable {
      * 网站描述
      */
     private String description;
+
+    /**
+     * RSS订阅源地址（选填，审核通过后自动接入RSS订阅源）
+     */
+    @Size(max = 1024, message = "Feed订阅源地址长度不能超过1024")
+    @Pattern(regexp = "^$|^https?://.*", message = "Feed订阅源地址格式不正确")
+    private String rssUrl;
 
     /**
      * 站长名称

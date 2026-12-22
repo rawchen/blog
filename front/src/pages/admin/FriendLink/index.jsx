@@ -78,10 +78,14 @@ function FriendLinkList() {
     }
   }
 
-  const handleAudit = async (id, status) => {
+  const handleAudit = async (id, status, record) => {
     try {
       await auditFriendLink(id, status)
-      message.success(status === 1 ? '已通过' : '已拒绝')
+      if (status === 1 && record?.rssUrl) {
+        message.success('已通过，已接入RSS订阅源')
+      } else {
+        message.success(status === 1 ? '已通过' : '已拒绝')
+      }
       fetchList(pagination.current, pagination.pageSize)
     } catch (error) {
       // error handled
@@ -135,6 +139,26 @@ function FriendLinkList() {
       )
     },
     { title: '描述', dataIndex: 'description', width: 200, ellipsis: true },
+    {
+      title: 'RSS订阅',
+      dataIndex: 'rssUrl',
+      width: 180,
+      render: (url, record) => {
+        if (!url) {
+          return <span style={{ color: '#999' }}>-</span>
+        }
+        return (
+          <Tooltip title={url}>
+            <Space size={4}>
+              <Tag color="blue">已填写</Tag>
+              {record.rssFeedId
+                ? <Tag color="green">已接入</Tag>
+                : <Tag color="orange">未接入</Tag>}
+            </Space>
+          </Tooltip>
+        )
+      }
+    },
     { title: '站长', dataIndex: 'ownerName', width: 100 },
     {
       title: '状态',
@@ -172,7 +196,7 @@ function FriendLinkList() {
                 size="small"
                 style={{ backgroundColor: '#52c41a', borderColor: '#52c41a' }}
                 icon={<CheckOutlined />}
-                onClick={() => handleAudit(record.id, 1)}
+                onClick={() => handleAudit(record.id, 1, record)}
               >
                 通过
               </Button>
@@ -181,7 +205,7 @@ function FriendLinkList() {
                 size="small"
                 style={{ backgroundColor: '#fa541c', borderColor: '#fa541c' }}
                 icon={<CloseOutlined />}
-                onClick={() => handleAudit(record.id, 2)}
+                onClick={() => handleAudit(record.id, 2, record)}
               >
                 拒绝
               </Button>
@@ -246,6 +270,14 @@ function FriendLinkList() {
           </Form.Item>
           <Form.Item label="网站描述" name="description">
             <Input.TextArea rows={3} />
+          </Form.Item>
+          <Form.Item
+            label="Feed订阅源"
+            name="rssUrl"
+            extra="填写后，状态为「正常」时将自动接入RSS订阅源"
+            rules={[{ pattern: /^$|^https?:\/\/.*/, message: '请输入有效的 Feed 订阅源地址' }]}
+          >
+            <Input placeholder="https://example.com/feed.xml" />
           </Form.Item>
           <Form.Item label="站长名称" name="ownerName">
             <Input />

@@ -41,6 +41,16 @@ public class FriendLinkVO implements Serializable {
     private String description;
 
     /**
+     * RSS订阅源地址
+     */
+    private String rssUrl;
+
+    /**
+     * 已接入的RSS订阅源ID
+     */
+    private Long rssFeedId;
+
+    /**
      * 站长名称
      */
     private String ownerName;

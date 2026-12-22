@@ -31,6 +31,7 @@ const TagList = lazy(() => import('./pages/admin/Tag'))
 const CommentList = lazy(() => import('./pages/admin/Comment'))
 const UserList = lazy(() => import('./pages/admin/User'))
 const FriendLinkList = lazy(() => import('./pages/admin/FriendLink'))
+const RssFeed = lazy(() => import('./pages/admin/RssFeed'))
 const Setting = lazy(() => import('./pages/admin/Setting'))
 const Profile = lazy(() => import('./pages/admin/Profile'))
 const Tool = lazy(() => import('./pages/admin/Tool'))
@@ -186,6 +187,7 @@ function App() {
         <Route path="tag" element={<TagList />} />
         <Route path="comment" element={<CommentList />} />
         <Route path="friend" element={<FriendLinkList />} />
+        <Route path="rss" element={<RssFeed />} />
         <Route path="schedule" element={<ScheduleJob />} />
         <Route path="user" element={<UserList />} />
         <Route path="setting" element={<Setting />} />
