@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import Md5 from 'md5'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faDesktop } from '@fortawesome/free-solid-svg-icons'
 import {
@@ -15,15 +14,9 @@ import {
 } from '@fortawesome/free-brands-svg-icons'
 import { dateWord } from '../../utils/datetime'
 import { renderSmilies } from '../../utils/smilies'
+import { getAvatarUrl, useHoverAvatar } from '../../utils/avatar'
 import CommentForm from './CommentForm'
 import './index.css'
-
-// 获取头像URL
-const getAvatarUrl = (email, domain) => {
-  const hash = email ? Md5(email.toLowerCase()) : 'default'
-  const gravatarDomain = domain || 'weavatar.com'
-  return `https://${gravatarDomain}/avatar/${hash}?d=mp`
-}
 
 // 解析User-Agent获取浏览器和操作系统
 const parseUserAgent = (ua) => {
@@ -95,7 +88,14 @@ function CommentItem({ comment, onReply, depth = 1, gravatarDomain, replyTo, can
   } = comment
 
   const displayName = nickname || author || '游客'
-  const displayAvatar = avatar || getAvatarUrl(email, gravatarDomain)
+  // 悬停时把头像切换为更高清版本（s=100 -> s=500）
+  const normalAvatar = avatar || getAvatarUrl(email, gravatarDomain)
+  const hoverAvatar = avatar || getAvatarUrl(email, gravatarDomain, 500)
+  const {
+    src: displayAvatar,
+    onMouseEnter: avatarMouseEnter,
+    onMouseLeave: avatarMouseLeave
+  } = useHoverAvatar(normalAvatar, hoverAvatar)
   const isAuthor = email && authorEmail && email.toLowerCase() === authorEmail.toLowerCase() // 博主
   const { browser, os } = parseUserAgent(userAgent)
   const isReplying = replyTo?.id === id
@@ -162,8 +162,14 @@ function CommentItem({ comment, onReply, depth = 1, gravatarDomain, replyTo, can
           <div className="comment-header">
             <span
               className="avatar-wrapper"
-              onMouseEnter={showAvatarPreview}
-              onMouseLeave={hideAvatarPreview}
+              onMouseEnter={() => {
+                showAvatarPreview()
+                avatarMouseEnter()
+              }}
+              onMouseLeave={() => {
+                hideAvatarPreview()
+                avatarMouseLeave()
+              }}
             >
               <img
                 className="avatar"
@@ -173,7 +179,7 @@ function CommentItem({ comment, onReply, depth = 1, gravatarDomain, replyTo, can
                 height="40"
               />
               <span className={`avatar-preview${previewVisible ? ' avatar-preview-show' : ''}`}>
-                <img className="avatar-preview-img" src={displayAvatar} alt={displayName} />
+                <img className="avatar-preview-img" src={hoverAvatar} alt={displayName} />
                 <span className="avatar-preview-name">{displayName}</span>
               </span>
             </span>

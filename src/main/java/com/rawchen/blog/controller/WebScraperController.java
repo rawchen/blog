@@ -11,6 +11,7 @@ import com.rawchen.blog.enums.OperationType;
 import com.rawchen.blog.enums.TargetType;
 import com.rawchen.blog.service.ArticleService;
 import com.rawchen.blog.service.TagService;
+import com.rawchen.blog.util.DeepseekThinkingUtils;
 import com.rawchen.blog.vo.WebScraperResultVO;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
@@ -212,6 +213,8 @@ public class WebScraperController {
         body.put("stream", false);
         body.put("temperature", 0.3);
         body.put("max_tokens", 8000);
+        // 正文抽取无需思维链，直接关闭
+        DeepseekThinkingUtils.applyThinking(body, deepseekConfig.isDisableThinking());
         String jsonBody = JSONUtil.toJsonStr(body);
         log.info("网页采集请求体长度: {}", jsonBody.length());
 

@@ -29,4 +29,12 @@ public class DeepseekConfig {
      * 聊天模型
      */
     private String chatModel = "deepseek-v4-flash";
+
+    /**
+     * 是否关闭思考（思维链）模式
+     * <p>
+     * 模型默认开启思考模式，思维链与正文共享 max_tokens 额度，
+     * 标题/摘要/封面描述等一次性直出场景关闭后更快、更稳定
+     */
+    private boolean disableThinking = true;
 }

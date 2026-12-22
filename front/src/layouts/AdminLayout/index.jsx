@@ -29,19 +29,12 @@ import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useSelector, useDispatch } from 'react-redux'
 import { clearAuth } from '../../store/modules/auth'
 import { logout } from '../../api/auth'
-import Md5 from 'md5'
+import { getAvatarUrl, useHoverAvatar } from '../../utils/avatar'
 import SimpleBar from 'simplebar-react'
 import 'simplebar-react/dist/simplebar.min.css'
 import './index.css'
 
 const { Header, Sider, Content } = Layout
-
-// 获取头像URL
-const getAvatarUrl = (email, domain) => {
-  const hash = email ? Md5(email.toLowerCase()) : 'default'
-  const gravatarDomain = domain || 'weavatar.com'
-  return `https://${gravatarDomain}/avatar/${hash}?d=mp`
-}
 
 function AdminLayout() {
   const [collapsed, setCollapsed] = useState(false)
@@ -54,6 +47,13 @@ function AdminLayout() {
 
   // 获取用户头像（使用邮箱生成Gravatar）
   const userAvatar = userInfo?.email ? getAvatarUrl(userInfo.email, gravatarDomain) : null
+  // 悬停时使用更高清的头像（s=500）
+  const userAvatarHover = userInfo?.email ? getAvatarUrl(userInfo.email, gravatarDomain, 500) : null
+  const {
+    src: avatarSrc,
+    onMouseEnter: avatarMouseEnter,
+    onMouseLeave: avatarMouseLeave
+  } = useHoverAvatar(userAvatar, userAvatarHover)
 
   const menuItems = [
     { key: '/admin', icon: <DashboardOutlined />, label: '仪表盘' },
@@ -164,7 +164,13 @@ function AdminLayout() {
             <div className="user-info">
               <Dropdown menu={{ items: userMenuItems }}>
                 <div style={{ cursor: 'pointer' }}>
-                  <Avatar icon={<UserOutlined />} src={userAvatar} />
+                  <span
+                    onMouseEnter={avatarMouseEnter}
+                    onMouseLeave={avatarMouseLeave}
+                    style={{ display: 'inline-block' }}
+                  >
+                    <Avatar icon={<UserOutlined />} src={avatarSrc} />
+                  </span>
                   <span style={{ marginLeft: 8 }}>{userInfo?.nickname || userInfo?.username}</span>
                 </div>
               </Dropdown>

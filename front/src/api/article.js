@@ -118,6 +118,18 @@ export function generateSummary(content) {
   return request({ url: '/article/admin/ai/summary', method: 'post', data: { content } })
 }
 
+// AI生成封面图（图像生成耗时较长，超时放宽到5分钟）
+// silent: 失败信息由页面统一提示，避免弹出两次错误提示
+export function generateCover(data) {
+  return request({ url: '/article/admin/ai/cover', method: 'post', data, timeout: 300000, silent: true })
+}
+
+// AI生成候选标题（模型带思维链，耗时较长，超时放宽到3分钟）
+// silent: 失败信息由页面统一提示，避免弹出两次错误提示
+export function generateTitles(data) {
+  return request({ url: '/article/admin/ai/titles', method: 'post', data, timeout: 180000, silent: true })
+}
+
 // 更新文章置顶状态
 export function updateTopStatus(id, isTop) {
   return request({ url: `/article/admin/${id}/top`, method: 'put', params: { isTop } })

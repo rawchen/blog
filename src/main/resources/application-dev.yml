@@ -46,6 +46,17 @@ deepseek:
   api-key: sk-xxx
   base-url: https://api.deepseek.com
   chat-model: deepseek-v4-flash
+  # 关闭思考（思维链）模式：标题/摘要/封面描述等一次性直出场景无需思维链
+  disable-thinking: true
+
+# GPT Image 图像生成配置
+gpt:
+  image:
+    api-url: https://api.gemiui.com
+    api-key: sk-xxx
+    model: gpt-image-2
+    size: 1680x720
+    timeout: 600000
 
 # 开发环境开启Swagger
 springfox:

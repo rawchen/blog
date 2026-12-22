@@ -107,3 +107,46 @@
 .draft-info-card .ant-card-body {
   padding: 8px 12px;
 }
+
+/* AI候选标题 */
+.ai-title-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #595959;
+}
+
+.ai-title-group-count {
+  font-size: 12px;
+  font-weight: 400;
+  color: #8c8c8c;
+}
+
+.ai-title-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid #f0f0f0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.ai-title-item:hover {
+  border-color: #91caff;
+  background: #f0f7ff;
+}
+
+.ai-title-item-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #262626;
+}

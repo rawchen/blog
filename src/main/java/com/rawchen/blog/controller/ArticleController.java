@@ -13,11 +13,15 @@ import com.rawchen.blog.entity.Article;
 import com.rawchen.blog.entity.ArticleVersion;
 import com.rawchen.blog.enums.OperationType;
 import com.rawchen.blog.enums.TargetType;
+import com.rawchen.blog.service.AiImageService;
+import com.rawchen.blog.service.AiTitleService;
 import com.rawchen.blog.service.ArticleService;
+import com.rawchen.blog.util.DeepseekThinkingUtils;
 import com.rawchen.blog.vo.ArticleDetailVO;
 import com.rawchen.blog.vo.ArticleEditVO;
 import com.rawchen.blog.vo.ArchiveVO;
 import com.rawchen.blog.vo.ArticleVO;
+import com.rawchen.blog.vo.TitleSuggestionVO;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +54,12 @@ public class ArticleController {
 
     @Autowired
     private ArticleService articleService;
+
+    @Autowired
+    private AiImageService aiImageService;
+
+    @Autowired
+    private AiTitleService aiTitleService;
 
     @Autowired
     private DeepseekConfig deepseekConfig;
@@ -276,6 +286,29 @@ public class ArticleController {
         return R.ok();
     }
 
+    @ApiOperation("AI生成封面图")
+    @PostMapping("/admin/ai/cover")
+    @PreAuthorize("hasRole('ADMIN')")
+    public R<String> generateCover(@RequestBody Map<String, Object> request) {
+        try {
+            String title = request.get("title") != null ? request.get("title").toString() : null;
+            String content = request.get("content") != null ? request.get("content").toString() : null;
+            String prompt = request.get("prompt") != null ? request.get("prompt").toString() : null;
+            Object withTitleParam = request.get("withTitle");
+            boolean withTitle = withTitleParam != null && Boolean.parseBoolean(withTitleParam.toString());
+
+            if ((content == null || content.trim().isEmpty()) && (prompt == null || prompt.trim().isEmpty())) {
+                return R.fail("文章内容不能为空");
+            }
+
+            String url = aiImageService.generateCover(title, content, prompt, withTitle);
+            return R.ok(url);
+        } catch (Exception e) {
+            log.error("AI生成封面图失败", e);
+            return R.fail("封面图生成失败: " + e.getMessage());
+        }
+    }
+
     @ApiOperation("AI生成文章摘要")
     @PostMapping("/admin/ai/summary")
     @PreAuthorize("hasRole('ADMIN')")
@@ -335,7 +368,9 @@ public class ArticleController {
                 body.put("messages", messages);
                 body.put("stream", false);
                 body.put("temperature", 0.7);
-                body.put("max_tokens", 200);
+                body.put("max_tokens", 512);
+                // 摘要生成无需思维链，直接关闭（思维链会抢占 max_tokens 额度导致正文为空）
+                DeepseekThinkingUtils.applyThinking(body, deepseekConfig.isDisableThinking());
                 String jsonBody = JSONUtil.toJsonStr(body);
                 log.info("摘要生成请求体: {}", jsonBody);
 
@@ -393,6 +428,26 @@ public class ArticleController {
         } catch (Exception e) {
             log.error("摘要生成初始化失败", e);
             return R.fail("摘要生成初始化失败: " + e.getMessage());
+        }
+    }
+
+    @ApiOperation("AI生成候选标题")
+    @PostMapping("/admin/ai/titles")
+    @PreAuthorize("hasRole('ADMIN')")
+    public R<List<TitleSuggestionVO>> generateTitles(@RequestBody Map<String, Object> request) {
+        try {
+            String title = request.get("title") != null ? request.get("title").toString() : null;
+            String content = request.get("content") != null ? request.get("content").toString() : null;
+
+            if ((title == null || title.trim().isEmpty()) && (content == null || content.trim().isEmpty())) {
+                return R.fail("文章标题或内容不能为空");
+            }
+
+            List<TitleSuggestionVO> titles = aiTitleService.generateTitles(title, content);
+            return R.ok(titles);
+        } catch (Exception e) {
+            log.warn("AI生成候选标题失败: {}", e.getMessage());
+            return R.fail("标题生成失败: " + e.getMessage());
         }
     }
 

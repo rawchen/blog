@@ -3,12 +3,23 @@ import { Table, Button, Tag, message, Popconfirm, Space, Avatar } from 'antd'
 import { StopOutlined, PlayCircleOutlined, KeyOutlined, UserOutlined } from '@ant-design/icons'
 import { getUserList, updateUserStatus, resetPassword } from '../../../api/user'
 import { useSelector } from 'react-redux'
-import Md5 from 'md5'
+import { getAvatarUrl, useHoverAvatar } from '../../../utils/avatar'
 
-const getAvatarUrl = (email, domain) => {
-  const hash = email ? Md5(email.toLowerCase()) : 'default'
-  const gravatarDomain = domain || 'weavatar.com'
-  return `https://${gravatarDomain}/avatar/${hash}?d=mp`
+// 用户头像：悬停时切换为更高清版本（s=100 -> s=500）
+function UserAvatar({ email, domain }) {
+  const normalUrl = email ? getAvatarUrl(email, domain) : null
+  const hoverUrl = email ? getAvatarUrl(email, domain, 500) : null
+  const { src, onMouseEnter, onMouseLeave } = useHoverAvatar(normalUrl, hoverUrl)
+
+  if (!email) {
+    return <Avatar icon={<UserOutlined />} size={32} />
+  }
+
+  return (
+    <span onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave} style={{ display: 'inline-block' }}>
+      <Avatar src={src} size={32} />
+    </span>
+  )
 }
 
 function UserList() {
@@ -62,7 +73,7 @@ function UserList() {
       dataIndex: 'email',
       width: 70,
       render: (email) => (
-        <Avatar src={email ? getAvatarUrl(email, siteConfig.gravatarDomain) : null} icon={!email && <UserOutlined />} size={32} />
+        <UserAvatar email={email} domain={siteConfig.gravatarDomain} />
       )
     },
     { title: '用户名', dataIndex: 'username', width: 120 },

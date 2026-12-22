@@ -144,7 +144,7 @@
   bottom: calc(100% + 12px);
   z-index: 1000;
   display: block;
-  width: 180px;
+  width: 198px;
   padding: 8px;
   background-color: var(--bg-card);
   border: 1px solid var(--border-color);
@@ -181,7 +181,7 @@
 
 .comment-header .avatar-preview-img {
   display: block;
-  width: 100%;
+  width: 180px;
   height: 180px;
   border-radius: 8px;
   object-fit: cover;

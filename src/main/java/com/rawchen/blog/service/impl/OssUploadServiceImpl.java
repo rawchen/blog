@@ -2,6 +2,7 @@ package com.rawchen.blog.service.impl;
 
 import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSClientBuilder;
+import com.aliyun.oss.model.ObjectMetadata;
 import com.rawchen.blog.config.OssConfig;
 import com.rawchen.blog.service.OssStsService;
 import com.rawchen.blog.service.OssUploadService;
@@ -32,6 +33,11 @@ public class OssUploadServiceImpl implements OssUploadService {
 
     @Override
     public String uploadStream(InputStream inputStream, String objectKey) {
+        return uploadStream(inputStream, objectKey, null);
+    }
+
+    @Override
+    public String uploadStream(InputStream inputStream, String objectKey, String contentType) {
         // 获取STS临时凭证（内部带缓存，避免每次上传都请求STS）
         StsTokenVO stsToken = ossStsService.getStsToken();
 
@@ -41,7 +47,13 @@ public class OssUploadServiceImpl implements OssUploadService {
                 stsToken.getAccessKeySecret(),
                 stsToken.getSecurityToken());
         try {
-            ossClient.putObject(stsToken.getBucketName(), objectKey, inputStream);
+            if (contentType != null && !contentType.isEmpty()) {
+                ObjectMetadata metadata = new ObjectMetadata();
+                metadata.setContentType(contentType);
+                ossClient.putObject(stsToken.getBucketName(), objectKey, inputStream, metadata);
+            } else {
+                ossClient.putObject(stsToken.getBucketName(), objectKey, inputStream);
+            }
 
             // 返回文件URL
             if (ossConfig.getCustomDomain() != null && !ossConfig.getCustomDomain().isEmpty()) {

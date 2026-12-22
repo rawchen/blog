@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Form, Input, Select, Button, Card, message, Switch, Space, Tooltip, DatePicker, Popover, Radio } from 'antd'
+import { Form, Input, Select, Button, Card, message, Switch, Space, Tooltip, DatePicker, Popover, Radio, Modal, Divider, Tag } from 'antd'
 import {
   RobotOutlined, DeleteOutlined, SettingOutlined, LinkOutlined, LoadingOutlined, PlusOutlined
 } from '@ant-design/icons'
 import { useNavigate, useParams } from 'react-router-dom'
 import dayjs from 'dayjs'
-import { getArticleById, createArticle, updateArticle, generateSummary } from '../../../api/article'
+import { getArticleById, createArticle, updateArticle, generateSummary, generateCover, generateTitles } from '../../../api/article'
 import { getCategoryList } from '../../../api/category'
 import { getTagList } from '../../../api/tag'
 import { getStsToken } from '../../../api/oss'
@@ -17,6 +17,13 @@ const { Option } = Select
 
 // 草稿存储key
 const DRAFT_KEY_PREFIX = 'article_draft_'
+
+// AI候选标题风格映射
+const TITLE_STYLE_MAP = {
+  clickbait: { label: '标题党·藏锋', color: 'magenta' },
+  plain: { label: '平易近人', color: 'blue' },
+  realistic: { label: '真实感', color: 'green' }
+}
 
 // 动态导入 ali-oss
 let OSS = null
@@ -38,6 +45,14 @@ function ArticleEdit() {
   const [originalPublishTime, setOriginalPublishTime] = useState(null)
   const [draftInfo, setDraftInfo] = useState(null) // 草稿信息
   const [coverUploading, setCoverUploading] = useState(false) // 封面上传状态
+  const [aiCoverVisible, setAiCoverVisible] = useState(false) // AI封面弹窗显示状态
+  const [aiCoverLoading, setAiCoverLoading] = useState(false) // AI封面生成中
+  const [aiCoverUrl, setAiCoverUrl] = useState('') // AI生成的封面地址
+  const [aiCoverPrompt, setAiCoverPrompt] = useState('') // AI封面画面描述（可选）
+  const [aiCoverWithTitle, setAiCoverWithTitle] = useState(false) // 是否在图片中渲染标题文本
+  const [aiTitleVisible, setAiTitleVisible] = useState(false) // AI标题弹窗显示状态
+  const [aiTitleLoading, setAiTitleLoading] = useState(false) // AI标题生成中
+  const [aiTitleList, setAiTitleList] = useState([]) // AI生成的候选标题
   const navigate = useNavigate()
   const { id } = useParams()
   const isRemoteLoadedRef = useRef(false) // 标记远程数据是否已加载
@@ -302,6 +317,58 @@ function ArticleEdit() {
     }
   }
 
+  // 打开AI生成封面弹窗
+  const handleOpenAiCover = () => {
+    setAiCoverUrl('')
+    setAiCoverVisible(true)
+  }
+
+  // 关闭AI生成封面弹窗
+  const handleCloseAiCover = () => {
+    if (aiCoverLoading) return
+    setAiCoverVisible(false)
+  }
+
+  // AI生成封面图（生成后自动上传OSS，返回可直接使用的地址）
+  const handleGenerateAiCover = async () => {
+    const title = form.getFieldValue('title') || ''
+    const content = form.getFieldValue('content') || ''
+
+    if (!aiCoverPrompt.trim() && !content.trim()) {
+      message.warning('请先填写文章内容或填写画面描述')
+      return
+    }
+
+    setAiCoverLoading(true)
+    try {
+      const res = await generateCover({
+        title,
+        content,
+        prompt: aiCoverPrompt.trim(),
+        withTitle: aiCoverWithTitle
+      })
+      if (res.data) {
+        setAiCoverUrl(res.data)
+        message.success('封面图生成成功')
+      }
+    } catch (error) {
+      message.error('封面图生成失败: ' + (error.message || '请稍后重试'))
+    } finally {
+      setAiCoverLoading(false)
+    }
+  }
+
+  // 应用AI生成的封面图
+  const handleApplyAiCover = () => {
+    if (!aiCoverUrl) {
+      message.warning('请先生成封面图')
+      return
+    }
+    form.setFieldValue('coverImage', aiCoverUrl)
+    setAiCoverVisible(false)
+    message.success('封面图已应用')
+  }
+
   // 分离标签值为已有标签ID和新标签名称
   const parseTagValues = (tagValues) => {
     if (!tagValues || tagValues.length === 0) {
@@ -378,6 +445,88 @@ function ArticleEdit() {
     }
   }
 
+  // 打开AI标题弹窗（不立即生成，由用户在弹窗内点击「生成标题」触发）
+  const handleOpenAiTitles = () => {
+    setAiTitleVisible(true)
+  }
+
+  // 关闭AI标题弹窗
+  const handleCloseAiTitles = () => {
+    if (aiTitleLoading) return
+    setAiTitleVisible(false)
+  }
+
+  // AI根据文章内容生成10条候选标题
+  const handleGenerateTitles = async () => {
+    const title = form.getFieldValue('title') || ''
+    const content = form.getFieldValue('content') || ''
+
+    if (!title.trim() && !content.trim()) {
+      message.warning('请先填写文章标题或正文内容')
+      return
+    }
+
+    setAiTitleLoading(true)
+    try {
+      const res = await generateTitles({ title, content })
+      setAiTitleList(res.data || [])
+      message.success('AI标题生成成功')
+    } catch (error) {
+      message.error('AI标题生成失败: ' + (error.message || '请稍后重试'))
+    } finally {
+      setAiTitleLoading(false)
+    }
+  }
+
+  // 应用选中的候选标题
+  const handleApplyAiTitle = (item) => {
+    if (!item || !item.title) return
+    form.setFieldValue('title', item.title)
+    saveDraft()
+    setAiTitleVisible(false)
+    message.success('标题已应用')
+  }
+
+  // 渲染某一长度的候选标题分组
+  const renderTitleGroup = (lengthType) => {
+    const group = aiTitleList.filter(item => (item.lengthType || 'short') === lengthType)
+    if (!group.length) return null
+    return (
+      <div style={{ marginBottom: 16 }}>
+        <div className="ai-title-group-title">
+          <span>{lengthType === 'short' ? '短标题（不超过14字）' : '长标题（20-32字）'}</span>
+          <span className="ai-title-group-count">{group.length} 条</span>
+        </div>
+        {group.map((item, index) => {
+          const styleInfo = TITLE_STYLE_MAP[item.style] || TITLE_STYLE_MAP.plain
+          return (
+            <div
+              className="ai-title-item"
+              key={`${lengthType}-${index}`}
+              onClick={() => handleApplyAiTitle(item)}
+            >
+              <span className="ai-title-item-text">{item.title}</span>
+              <Space size={6} style={{ flexShrink: 0 }}>
+                <Tag color={styleInfo.color} style={{ marginInlineEnd: 0 }}>{styleInfo.label}</Tag>
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0 }}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleApplyAiTitle(item)
+                  }}
+                >
+                  使用
+                </Button>
+              </Space>
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
+
   return (
     <div className="article-edit-container">
       <div className="article-edit-main">
@@ -387,6 +536,19 @@ function ArticleEdit() {
               <Form.Item name="title" rules={[{ required: true, message: '请输入标题' }]} style={{ flex: 7, marginBottom: 24 }}>
                 <Input placeholder="标题" size="large"
                        style={{ borderRadius: 5 }}
+                       addonAfter={
+                         <Tooltip title="AI根据文章内容生成10条候选标题">
+                           <Button
+                             type="link"
+                             size="small"
+                             style={{ padding: '0 4px', height: 'auto', fontSize: 14, fontWeight: 600 }}
+                             icon={<RobotOutlined />}
+                             onClick={handleOpenAiTitles}
+                           >
+                             AI
+                           </Button>
+                         </Tooltip>
+                       }
                 />
               </Form.Item>
               <Form.Item style={{ flex: 3, marginBottom: 24 }}>
@@ -482,20 +644,33 @@ function ArticleEdit() {
               </Select>
             </Form.Item>
 
-            <Form.Item label="封面图片" name="coverImage">
+            <Form.Item label="封面" name="coverImage">
               <Input
                 placeholder="请输入封面图片URL或点击右侧上传"
                 addonAfter={
-                  <Tooltip title="上传封面图片">
-                    {coverUploading ? (
-                      <LoadingOutlined style={{ cursor: 'wait' }} />
-                    ) : (
-                        <PlusOutlined
-                        style={{ cursor: 'pointer' }}
-                        onClick={() => coverInputRef.current?.click()}
-                      />
-                    )}
-                  </Tooltip>
+                  <Space size={0} style={{ display: 'inline-flex', alignItems: 'center' }}>
+                    <Tooltip title="AI生成封面图">
+                      <Button
+                        type="link"
+                        size="small"
+                        style={{ padding: '0 6px 0 0px', height: 'auto', fontSize: 15 }}
+                        onClick={handleOpenAiCover}
+                      >
+                        AI
+                      </Button>
+                    </Tooltip>
+                    <Divider type="vertical" style={{ margin: '0 8px 0 2px', height: 14, borderColor: '#d9d9d9' }} />
+                    <Tooltip title="上传封面图片">
+                      {coverUploading ? (
+                        <LoadingOutlined style={{ cursor: 'wait' }} />
+                      ) : (
+                          <PlusOutlined
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => coverInputRef.current?.click()}
+                        />
+                      )}
+                    </Tooltip>
+                  </Space>
                 }
               />
             </Form.Item>
@@ -508,7 +683,7 @@ function ArticleEdit() {
             />
 
             <Form.Item label="摘要" name="summary">
-              <TextArea rows={1} placeholder="请输入摘要（可选）" />
+              <TextArea rows={2} placeholder="请输入摘要（可选）" />
             </Form.Item>
 
             <Form.Item>
@@ -588,6 +763,118 @@ function ArticleEdit() {
           </Form>
         </Card>
       </div>
+
+      {/* AI生成封面图弹窗 */}
+      <Modal
+        title="AI 生成封面图"
+        open={aiCoverVisible}
+        onCancel={handleCloseAiCover}
+        maskClosable={!aiCoverLoading}
+        width={720}
+        footer={[
+          <Button key="cancel" onClick={handleCloseAiCover} disabled={aiCoverLoading}>取消</Button>,
+          <Button key="regenerate" icon={<RobotOutlined />} loading={aiCoverLoading} onClick={handleGenerateAiCover}>
+            {aiCoverUrl ? '重新生成' : '生成封面图'}
+          </Button>,
+          <Button key="apply" type="primary" disabled={!aiCoverUrl || aiCoverLoading} onClick={handleApplyAiCover}>
+            应用
+          </Button>
+        ]}
+      >
+        <div style={{ marginBottom: 16, color: '#8c8c8c', fontSize: 13 }}>
+          将根据文章标题与正文内容生成封面图（模型 gpt-image-2，尺寸 1680x720），生成后自动上传到 OSS。
+        </div>
+
+        <Form layout="vertical">
+          <Form.Item label="画面描述（可选）" style={{ marginBottom: 16 }}>
+            <TextArea
+              rows={3}
+              value={aiCoverPrompt}
+              onChange={(e) => setAiCoverPrompt(e.target.value)}
+              placeholder="留空则根据正文自动生成画面描述，例如：科技主题，蓝紫渐变背景中漂浮的代码片段与电路纹理"
+              disabled={aiCoverLoading}
+            />
+          </Form.Item>
+
+          <Form.Item label="标题文本" style={{ marginBottom: 16 }}>
+            <Space>
+              <Switch
+                checked={aiCoverWithTitle}
+                onChange={setAiCoverWithTitle}
+                checkedChildren="带标题"
+                unCheckedChildren="不带标题"
+                disabled={aiCoverLoading}
+              />
+              <span style={{ color: '#8c8c8c', fontSize: 13 }}>
+                {aiCoverWithTitle ? '生成的图片中会渲染文章标题文字' : '生成的图片中不包含任何文字'}
+              </span>
+            </Space>
+          </Form.Item>
+        </Form>
+
+        {aiCoverLoading ? (
+          <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fafafa', borderRadius: 8 }}>
+            <Space>
+              <LoadingOutlined />
+              <span style={{ color: '#8c8c8c' }}>AI 正在生成封面图，请稍候...</span>
+            </Space>
+          </div>
+        ) : aiCoverUrl ? (
+          <img
+            src={aiCoverUrl}
+            alt="AI生成封面图"
+            style={{ width: '100%', borderRadius: 8, border: '1px solid #f0f0f0' }}
+          />
+        ) : null}
+      </Modal>
+
+      {/* AI生成候选标题弹窗 */}
+      <Modal
+        title="AI 生成标题"
+        open={aiTitleVisible}
+        onCancel={handleCloseAiTitles}
+        maskClosable={!aiTitleLoading}
+        width={720}
+        footer={[
+          <Button key="cancel" onClick={handleCloseAiTitles} disabled={aiTitleLoading}>取消</Button>,
+          <Button key="regenerate" icon={<RobotOutlined />} loading={aiTitleLoading} onClick={handleGenerateTitles}>
+            {aiTitleList.length ? '重新生成' : '生成标题'}
+          </Button>
+        ]}
+      >
+        <div style={{ marginBottom: 16, color: '#8c8c8c', fontSize: 13 }}>
+          点击下方「生成标题」按钮，AI 将根据当前文章标题与正文生成 10 条候选标题（5 条短标题 + 5 条长标题），涵盖「标题党·藏锋」「平易近人」「真实感」三种风格，生成后点击任意一条即可应用到标题。
+        </div>
+
+        {aiTitleList.length > 0 && !aiTitleLoading ? (
+          <div style={{ marginBottom: 12, padding: '6px 10px', fontSize: 12, color: '#d48806', background: '#fffbe6', borderRadius: 4 }}>
+            以下为上次生成的结果；若文章内容已修改，请点击「重新生成」获取最新候选标题。
+          </div>
+        ) : null}
+
+        {aiTitleLoading ? (
+          <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fafafa', borderRadius: 8 }}>
+            <Space>
+              <LoadingOutlined />
+              <span style={{ color: '#8c8c8c' }}>AI 正在生成标题，请稍候...</span>
+            </Space>
+          </div>
+        ) : (
+          aiTitleList.length ? (
+            <>
+              {renderTitleGroup('short')}
+              {renderTitleGroup('long')}
+            </>
+          ) : (
+            <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fafafa', borderRadius: 8 }}>
+              <Space direction="vertical" align="center" size={10}>
+                <RobotOutlined style={{ fontSize: 30, color: '#d9d9d9' }} />
+                <span style={{ color: '#8c8c8c' }}>尚未生成候选标题，点击下方「生成标题」按钮开始生成</span>
+              </Space>
+            </div>
+          )
+        )}
+      </Modal>
     </div>
   )
 }
